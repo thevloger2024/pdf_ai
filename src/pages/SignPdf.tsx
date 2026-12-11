@@ -123,7 +123,7 @@ export default function SignPdf() {
         const height = signatureImage.height * scale;
         const margin = Math.min(36, Math.max(12, size.width * 0.05));
         const x = position === 'left' ? margin : position === 'center' ? (size.width - width) / 2 : size.width - width - margin;
-        const y = Math.min(36, Math.max(12, size.height - height - 12));
+        const y = margin; // PDF coordinates start at the bottom-left, so this places the signature near the bottom edge.
         page.drawImage(signatureImage, { x, y, width, height });
       }
       doc.setModificationDate(new Date());
