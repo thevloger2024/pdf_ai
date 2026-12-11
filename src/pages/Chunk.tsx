@@ -201,6 +201,11 @@ export default function Chunk({ user }: { user: User | null }) {
             >
               {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Start Chunking'}
             </button>
+          {isProcessing && (
+            <div className="mt-6">
+              <ProgressBar progress={progress} label={progressLabel || 'Creating PDF blocks...'} />
+            </div>
+          )}
           </div>
         </motion.div>
       ) : (
