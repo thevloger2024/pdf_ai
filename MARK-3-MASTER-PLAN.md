@@ -592,3 +592,30 @@ The regenerated npm lockfile includes all platform-specific optional dependency 
 
 The temporary workflow `.github/workflows/mark3-one-time-lock-repair.yml` is verification scaffolding only and must not remain in the project. Keep the updated `package-lock.json`. The Firebase PR workflow has a separate `action_required` status on the bot-updated PR head; do not describe that workflow as passing until GitHub allows it to execute.
 
+
+
+### 12.11 Google AI Studio GitHub import and two-way sync
+
+**Canonical repository:** `https://github.com/thevloger2024/pdf_ai`  
+**Branch to import for the latest work:** `feat/mark3-sejda-tool-reliability`  
+**Default branch:** `main`  
+**Repository visibility at documentation time:** public.  
+**Important:** Do not create a second repository, rename this repository, delete it, force-push it, or merge the feature branch merely to make AI Studio connect.
+
+Google AI Studio's supported workflow is:
+1. Open Google AI Studio Build mode: `https://aistudio.google.com/apps`.
+2. In the prompt input area, choose **Add files (+) → Import from GitHub**.
+3. Authorize the official Google AI Studio GitHub App when prompted.
+4. Select `thevloger2024/pdf_ai`. Choose `feat/mark3-sejda-tool-reliability` as the branch when the importer offers branch selection. Do not select `main` for this work-in-progress snapshot because the newest reliability work is on the feature branch.
+5. After import, open the app's **Settings → GitHub** tab and confirm that the existing repository/branch is linked for two-way sync. Use **Pull** before starting to edit if GitHub has newer commits.
+6. Before any AI Studio push, review the file/commit diff and verify it targets `thevloger2024/pdf_ai` and the intended feature branch. Never let AI Studio create a replacement repository for this project.
+
+GitHub authorization troubleshooting:
+- Open GitHub **Settings → Applications → Installed GitHub Apps → Google AI Studio → Configure**. Under repository access, grant Google AI Studio access to `thevloger2024/pdf_ai` (or use All repositories only if the owner explicitly prefers that), then save.
+- Return to AI Studio and refresh the Build project. Try **Import from GitHub** again.
+- If Google AI Studio opens its already-installed-app settings page but still loops back to “Connect to GitHub”, Google AI Developers Forum support guidance describes uninstalling the Google AI Studio GitHub App and then starting **Import from GitHub → Sign in to GitHub to continue** to reinstall and reauthorize it. This is a last-resort account-authorization reset: first download a ZIP backup of any AI Studio-only/unpushed work. Uninstalling the GitHub App does not delete this repository or its commit history, but do not disconnect or discard the AI Studio project itself.
+- If an older AI Studio workspace was already disconnected and now only shows **Create new repository**, current forum guidance says that workspace may not restore its old repo binding. Back up any unpushed workspace work, then use a fresh **Import from GitHub** workspace for this existing repo; do not rename/delete the canonical repo as a workaround.
+
+**Current handoff boundary:** ChatGPT can update and validate the GitHub repository, but cannot complete the user's Google OAuth/install/permission consent inside their signed-in Google AI Studio browser session. The first-time authorization must be completed by the repository owner in the Google/GitHub UI. No AI Studio sync has been confirmed until the GitHub tab visibly reports the linked repository and branch.
+
+**Deployment policy for this phase:** Do not spend Netlify credits or trigger Netlify production deploys. Do not deploy to Firebase Hosting or GitHub Pages yet. Continue source development and automated/manual validation on the feature branch; choose and approve the eventual hosting target only after the tool acceptance tests are complete.
