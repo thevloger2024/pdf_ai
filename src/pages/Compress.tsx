@@ -3,6 +3,7 @@ import SEO from '../components/SEO';
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { FileUploader } from '../components/FileUploader';
+import { ProgressBar } from '../components/ProgressBar';
 import { PDFPreview } from '../components/PDFPreview';
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -258,6 +259,11 @@ export default function Compress({ user }: { user: User | null }) {
                   {isCompressing ? <><Loader2 className="w-5 h-5 animate-spin" /> {progressLabel || 'Compressing...'}</> : 'Compress PDF'}
                 </button>
               </div>
+              {isCompressing && (
+                <div className="mt-6">
+                  <ProgressBar progress={progress} label={progressLabel || 'Compressing PDF...'} />
+                </div>
+              )}
               <p className="text-xs text-center text-slate-400 mt-6">Important: This is lossy, image-based compression. It may remove selectable/searchable text, links, forms and vector content. The target size is an estimate, not a guarantee. Keep your original PDF.</p>
             </div>
           ) : (
