@@ -11,6 +11,7 @@ import { toast } from 'react-hot-toast';
 import { saveToHistory } from '../lib/storage';
 import { logActivity } from '../lib/firebase';
 import { User } from '../types';
+import { ProgressBar } from '../components/ProgressBar';
 
 
 function SortableFileItem({ id, file, onRemove }: { id: string, file: File, onRemove: () => void }) {
@@ -242,6 +243,11 @@ export default function MergePdfs({ user }: { user: User | null }) {
                   <><Combine className="w-5 h-5" /> Merge PDFs</>
                 )}
               </button>
+              {isProcessing && (
+                <div className="mt-6">
+                  <ProgressBar progress={progress} label={progressLabel || 'Merging PDFs...'} />
+                </div>
+              )}
             </div>
           )}
         </div>
