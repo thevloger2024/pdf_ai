@@ -94,6 +94,38 @@ async function checkBinaryExists(bin: string, versionArg: string): Promise<boole
   }
 }
 
+async function resolveBinary(candidates: string[], versionArg: string): Promise<string | null> {
+  for (const bin of candidates) {
+    if (await checkBinaryExists(bin, versionArg)) {
+      return bin;
+    }
+  }
+  return null;
+}
+
+let cachedImBin: { bin: string | null; checkedAt: number } | null = null;
+async function resolveImageMagickBinary(): Promise<string | null> {
+  if (cachedImBin && Date.now() - cachedImBin.checkedAt < 60_000) {
+    return cachedImBin.bin;
+  }
+  // On Windows, bare "convert" invokes System32\convert.exe (disk utility), not ImageMagick.
+  const candidates = process.platform === "win32" ? ["magick"] : ["magick", "convert"];
+  const bin = await resolveBinary(candidates, "-version");
+  cachedImBin = { bin, checkedAt: Date.now() };
+  return bin;
+}
+
+let cachedGsBin: { bin: string | null; checkedAt: number } | null = null;
+async function resolveGhostscriptBinary(): Promise<string | null> {
+  if (cachedGsBin && Date.now() - cachedGsBin.checkedAt < 60_000) {
+    return cachedGsBin.bin;
+  }
+  const candidates = process.platform === "win32" ? ["gswin64c", "gswin32c", "gs"] : ["gs"];
+  const bin = await resolveBinary(candidates, "-v");
+  cachedGsBin = { bin, checkedAt: Date.now() };
+  return bin;
+}
+
 let cachedBinaryStatus: { ffmpeg: boolean; imagemagick: boolean; libreoffice: boolean; checkedAt: number } | null = null;
 
 async function getBinaryStatus() {
@@ -102,7 +134,7 @@ async function getBinaryStatus() {
   }
   const [ffmpeg, imagemagick, libreoffice] = await Promise.all([
     checkBinaryExists("ffmpeg", "-version"),
-    checkBinaryExists("convert", "-version"),
+    resolveImageMagickBinary().then(Boolean),
     checkBinaryExists("soffice", "--version"),
   ]);
   cachedBinaryStatus = { ffmpeg, imagemagick, libreoffice, checkedAt: Date.now() };
@@ -464,7 +496,13 @@ ${text.substring(0, 35000)}`;
         }
 
         imArgs.push(outputPath);
-        await execFilePromise("convert", imArgs, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+        const imBin = await resolveImageMagickBinary();
+        if (!imBin) {
+          return res.status(503).json({
+            error: "ImageMagick is not installed on the server. Install ImageMagick (magick) to enable server-side image conversion.",
+          });
+        }
+        await execFilePromise(imBin, imArgs, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
 
         if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
           return res.status(422).json({ error: "Image conversion produced an empty output." });
@@ -650,7 +688,14 @@ ${text.substring(0, 35000)}`;
         `-sOutputFile=${outputPath}`,
         inputPath,
       ];
-      await execFilePromise("gs", args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+      const gsBin = await resolveGhostscriptBinary();
+      if (!gsBin) {
+        throw Object.assign(
+          new Error("Ghostscript is not installed on the server. Install Ghostscript (gswin64c on Windows or gs on Linux/macOS) and restart the server."),
+          { status: 503 }
+        );
+      }
+      await execFilePromise(gsBin, args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
       if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
         throw Object.assign(new Error(`${errorContext} produced an empty PDF.`), { status: 422 });
       }
@@ -676,11 +721,12 @@ ${text.substring(0, 35000)}`;
         allowModify = false,
       } = req.body || {};
 
-      const cleanUser = String(userPassword).slice(0, 128);
-      const cleanOwner = String(ownerPassword || userPassword || "owner").slice(0, 128);
-      if (!cleanUser && !cleanOwner) {
+      const cleanUser = String(userPassword ?? "").slice(0, 128);
+      const rawOwner = String(ownerPassword ?? "").slice(0, 128);
+      if (!cleanUser.trim() && !rawOwner.trim()) {
         return res.status(400).json({ error: "Please provide a password to protect the PDF." });
       }
+      const cleanOwner = rawOwner || cleanUser;
 
       // Compute standard PDF permissions bitmask (negative 32-bit signed integer per PDF spec)
       let perms = -3904; // base restricted mask
@@ -714,7 +760,7 @@ ${text.substring(0, 35000)}`;
   app.post("/api/pdf/unlock", async (req, res) => {
     try {
       const { fileData, password = "" } = req.body || {};
-      const cleanPwd = String(password).slice(0, 128);
+      const cleanPwd = String(password ?? "").slice(0, 128);
       const gsArgs = cleanPwd ? [`-sPDFPassword=${cleanPwd}`] : [];
       const outBuf = await runGhostscriptPdfOp(fileData, gsArgs, "PDF decryption");
       return res.json({

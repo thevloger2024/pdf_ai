@@ -154,24 +154,92 @@ export async function protectPdfEngine(
   if (!options.userPassword.trim() && !options.ownerPassword?.trim()) {
     throw new Error('Please enter at least a User open password or an Owner permissions password.');
   }
-  return callServerPdfEndpoint('/api/pdf/protect', {
-    fileData: uint8ToBase64(inputBytes),
-    userPassword: options.userPassword,
-    ownerPassword: options.ownerPassword || options.userPassword,
-    allowPrint: options.allowPrint,
-    allowCopy: options.allowCopy,
-    allowModify: options.allowModify,
-  });
+  try {
+    return await callServerPdfEndpoint('/api/pdf/protect', {
+      fileData: uint8ToBase64(inputBytes),
+      userPassword: options.userPassword,
+      ownerPassword: options.ownerPassword || options.userPassword,
+      allowPrint: options.allowPrint,
+      allowCopy: options.allowCopy,
+      allowModify: options.allowModify,
+    });
+  } catch (err: any) {
+    const msg = String(err?.message || '');
+    if (/ghostscript|enoent|not installed|unexpected token|<!doctype|failed to fetch|networkerror|\b(404|502|503|504)\b/i.test(msg)) {
+      throw new Error(
+        'PDF password protection requires the Node backend with Ghostscript installed (gswin64c on Windows or gs on Linux/macOS).'
+      );
+    }
+    throw err;
+  }
 }
 
 export async function unlockPdfEngine(
   inputBytes: Uint8Array,
   password: string
 ): Promise<Uint8Array> {
-  return callServerPdfEndpoint('/api/pdf/unlock', {
-    fileData: uint8ToBase64(inputBytes),
-    password,
-  });
+  try {
+    return await callServerPdfEndpoint('/api/pdf/unlock', {
+      fileData: uint8ToBase64(inputBytes),
+      password,
+    });
+  } catch (serverErr: any) {
+    const serverMsg = String(serverErr?.message || '');
+    if (/incorrect pdf password|invalid password|invalidaccess/i.test(serverMsg) || typeof document === 'undefined') {
+      throw serverErr;
+    }
+    // Client-side decryption fallback via pdf.js (renders decrypted pages into an unlocked PDF)
+    let pdf: any;
+    try {
+      pdf = await pdfjsLib.getDocument({
+        data: inputBytes.slice(),
+        password: password || undefined,
+      } as any).promise;
+    } catch (pdfErr: any) {
+      if (pdfErr?.name === 'PasswordException') {
+        throw new Error(
+          pdfErr?.code === 1
+            ? 'This PDF is password-protected. Please enter the password to unlock it.'
+            : 'Incorrect PDF password. Please verify the password and try again.'
+        );
+      }
+      throw serverErr;
+    }
+
+    const out = await PDFDocument.create();
+    try {
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const origVp = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: 2 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.floor(vp.width));
+        canvas.height = Math.max(1, Math.floor(vp.height));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context is unavailable in this browser.');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvas, canvasContext: ctx, viewport: vp } as any).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+        const jpgBytes = base64ToUint8(dataUrl.split(',')[1]);
+        const embedded = await out.embedJpg(jpgBytes);
+        const outPage = out.addPage([origVp.width, origVp.height]);
+        outPage.drawImage(embedded, {
+          x: 0,
+          y: 0,
+          width: origVp.width,
+          height: origVp.height,
+        });
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      return await out.save();
+    } finally {
+      if (typeof pdf?.destroy === 'function') {
+        await pdf.destroy();
+      }
+    }
+  }
 }
 
 export async function repairPdfEngine(

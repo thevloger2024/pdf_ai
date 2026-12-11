@@ -190,7 +190,7 @@ export const TOOL_REGISTRY: ToolItem[] = [
     icon: ImageIcon,
     color: 'text-pink-600 dark:text-pink-400',
     bgColor: 'bg-pink-50 dark:bg-pink-950/40',
-    route: '/pdf-tool/pdf-to-jpg',
+    route: '/pdf-tool/pdf-to-jpg?format=png',
     supportsBatch: true,
     supportsInspector: false,
     status: 'production'

@@ -248,7 +248,18 @@ export default function SejdaToolPage({ forcedToolId }: SejdaToolPageProps) {
   const [deskewMode, setDeskewMode] = useState<'auto' | 'manual'>('auto');
   const [deskewAngle, setDeskewAngle] = useState(2);
   const [ocrLang, setOcrLang] = useState<'eng' | 'hin' | 'eng+hin'>('eng');
-  const [imgFormat, setImgFormat] = useState<'jpg' | 'png'>('jpg');
+  const readQueryImgFormat = (): 'jpg' | 'png' | null => {
+    if (typeof window === 'undefined') return null;
+    const search = window.location.search || (window.location.hash.includes('?') ? window.location.hash.slice(window.location.hash.indexOf('?')) : '');
+    const fmt = new URLSearchParams(search).get('format');
+    return fmt === 'png' || fmt === 'jpg' ? fmt : null;
+  };
+  const [imgFormat, setImgFormat] = useState<'jpg' | 'png'>(() => readQueryImgFormat() ?? 'jpg');
+  const currentQueryKey = typeof window !== 'undefined' ? window.location.search + window.location.hash : '';
+  useEffect(() => {
+    const fmt = readQueryImgFormat();
+    if (fmt) setImgFormat(fmt);
+  }, [currentQueryKey]);
   const [imgDpi, setImgDpi] = useState<72 | 150 | 300>(150);
   const [bookmarks, setBookmarks] = useState<BookmarkEntry[]>([
     { title: 'Chapter 1: Executive Summary', page: 1 },
