@@ -62,6 +62,12 @@ export default function Edit({ user }: { user: User | null }) {
     logToolAccess('edit');
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    };
+  }, [resultUrl]);
+
   const [file, setFile] = useState<File | null>(null);
   const [extractedText, setExtractedText] = useState<string>('');
   const [isExtracting, setIsExtracting] = useState(false);
@@ -118,7 +124,7 @@ export default function Edit({ user }: { user: User | null }) {
           row.sort((a, b) => a.transform[4] - b.transform[4])
             .map(item => item.str)
             .join(' ')
-            .replace(/\\s+/g, ' ')
+            .replace(/\s+/g, ' ')
             .trim()
         );
         fullText += pageLines.join('\n') + '\n\n';
@@ -195,7 +201,7 @@ export default function Edit({ user }: { user: User | null }) {
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-12 md:py-20 flex flex-col md:flex-row gap-8">
-      <SEO title="Edit PDF Text" description="Add or modify text in your PDF document effortlessly and securely." />
+      <SEO title="Edit PDF Text - PDF AI" description="Extract and reflow text from a PDF. Original page layout, images, and forms are not preserved." />
       <div className="w-full md:w-1/3">
         <div className="mb-8">
           <h1 className="text-3xl font-extrabold text-slate-900 dark:text-slate-200 mb-2 flex items-center gap-3">
