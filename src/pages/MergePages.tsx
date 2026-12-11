@@ -98,28 +98,59 @@ export default function MergePages({ user }: { user: User | null }) {
     });
   };
 
-    const parsePageRange = (rangeStr: string, totalPages: number): number[] => {
-    if (!rangeStr || rangeStr.trim().toLowerCase() === 'all') {
-      return Array.from({ length: totalPages }, (_, i) => i);
+  const parsePageRange = (rangeStr: string, totalPages: number): number[] => {
+    const normalized = rangeStr.trim().toLowerCase();
+    if (normalized === 'all') {
+      return Array.from({ length: totalPages }, (_, index) => index);
     }
-    const pages = new Set<number>();
-    const parts = rangeStr.split(',');
-    for (const part of parts) {
-      if (part.includes('-')) {
-        const [start, end] = part.split('-').map(Number);
-        if (!isNaN(start) && !isNaN(end)) {
-          for (let i = start; i <= end; i++) {
-            if (i > 0 && i <= totalPages) pages.add(i - 1);
-          }
-        }
-      } else {
-        const num = Number(part);
-        if (!isNaN(num) && num > 0 && num <= totalPages) {
-          pages.add(num - 1);
-        }
+    if (!normalized) {
+      throw new Error('Enter a page range or use "all".');
+    }
+
+    const pages: number[] = [];
+    const seen = new Set<number>();
+    const addPage = (pageNumber: number) => {
+      if (pageNumber < 1 || pageNumber > totalPages) {
+        throw new Error('Page ' + pageNumber + ' is outside this PDF. It has ' + totalPages + ' pages.');
       }
+      const zeroBased = pageNumber - 1;
+      if (!seen.has(zeroBased)) {
+        seen.add(zeroBased);
+        pages.push(zeroBased);
+      }
+    };
+
+    for (const rawToken of normalized.split(',')) {
+      const token = rawToken.trim();
+      if (!token) {
+        throw new Error('The page range contains an empty item. Example: 1, 3-5.');
+      }
+
+      const rangeMatch = token.match(/^(\\d+)\\s*-\\s*(\\d+)$/);
+      if (rangeMatch) {
+        const first = Number(rangeMatch[1]);
+        const last = Number(rangeMatch[2]);
+        if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || last < 1) {
+          throw new Error('Page numbers must be positive whole numbers.');
+        }
+        if (first > last) {
+          throw new Error('Reversed ranges are not allowed: ' + token + '. Use the smaller page first.');
+        }
+        if (last > totalPages) {
+          throw new Error('Page ' + last + ' is outside this PDF. It has ' + totalPages + ' pages.');
+        }
+        for (let page = first; page <= last; page++) addPage(page);
+        continue;
+      }
+
+      if (!/^\\d+$/.test(token)) {
+        throw new Error('Invalid page range item: "' + token + '". Use numbers and ranges such as 1, 3-5.');
+      }
+      addPage(Number(token));
     }
-    return Array.from(pages).sort((a, b) => a - b);
+
+    if (!pages.length) throw new Error('No valid pages were selected.');
+    return pages;
   };
 
   
@@ -158,8 +189,14 @@ export default function MergePages({ user }: { user: User | null }) {
         const arrayBuffer = await item.file.arrayBuffer();
         const pdfDoc = await PDFDocument.load(arrayBuffer);
         const totalPages = pdfDoc.getPageCount();
-        const pagesToExtract = parsePageRange(item.pageRange, totalPages);
-        
+        let pagesToExtract: number[];
+        try {
+          pagesToExtract = parsePageRange(item.pageRange, totalPages);
+        } catch (rangeError) {
+          const detail = rangeError instanceof Error ? rangeError.message : 'Invalid page range.';
+          throw new Error(item.file.name + ': ' + detail);
+        }
+
         if (pagesToExtract.length > 0) {
           const copiedPages = await mergedPdf.copyPages(pdfDoc, pagesToExtract);
           copiedPages.forEach((page) => {
@@ -191,7 +228,7 @@ export default function MergePages({ user }: { user: User | null }) {
       toast.success('Pages merged successfully!');
     } catch (error) {
       console.error('Error merging pages:', error);
-      toast.error('Failed to merge pages. Please check if ranges are valid.');
+      toast.error(error instanceof Error ? error.message : 'Failed to merge pages. Please check the selected PDFs.');
     } finally {
       setIsProcessing(false);
     }
