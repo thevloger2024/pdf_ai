@@ -85,7 +85,7 @@ export default function SplitPdf({ user }: { user: User | null }) {
       if (resultUrl && file) {
         const a = document.createElement('a');
         a.href = resultUrl;
-        a.download = `split_${file.name}`;
+        a.download = resultName;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -314,6 +314,11 @@ export default function SplitPdf({ user }: { user: User | null }) {
             >
               {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Extract Pages'}
             </button>
+          {isProcessing && (
+            <div className="mt-6">
+              <ProgressBar progress={progress} label={progressLabel || 'Extracting pages...'} />
+            </div>
+          )}
           </div>
         </div>
       ) : (
