@@ -619,3 +619,20 @@ GitHub authorization troubleshooting:
 **Current handoff boundary:** ChatGPT can update and validate the GitHub repository, but cannot complete the user's Google OAuth/install/permission consent inside their signed-in Google AI Studio browser session. The first-time authorization must be completed by the repository owner in the Google/GitHub UI. No AI Studio sync has been confirmed until the GitHub tab visibly reports the linked repository and branch.
 
 **Deployment policy for this phase:** Do not spend Netlify credits or trigger Netlify production deploys. Do not deploy to Firebase Hosting or GitHub Pages yet. Continue source development and automated/manual validation on the feature branch; choose and approve the eventual hosting target only after the tool acceptance tests are complete.
+
+
+### 12.12 Development-only hosting controls — December 11, 2026
+
+The user requested that development continue without Netlify, Firebase Hosting or GitHub Pages production deployment until the PDF tool acceptance tests are complete.
+
+Changes made on `feat/mark3-sejda-tool-reliability`:
+- `.github/workflows/firebase-hosting-pull-request.yml` is now a build-only validation workflow. It runs on feature-branch pushes and pull requests, using `npm ci`, `npm run lint` and `npm run build`. It does not publish a Firebase preview.
+- `.github/workflows/firebase-hosting-merge.yml` now uses `workflow_dispatch` only. A future live Firebase deployment therefore requires an explicit manual workflow run.
+- Draft PR #3 was closed without merging to stop new Netlify PR deploy-preview requests. The feature branch and all commits remain intact and can be imported by Google AI Studio.
+- The branch remains the active development source; `main` is not the current AI Studio import target.
+
+**CI follow-up:** Runs `48755355019` and `48755362202` were started by the workflow changes; record their final status after completion. Previous Node 24 run `48754225499` successfully ran lockfile regeneration, `npm ci`, `npm run lint` and `npm run build`.
+
+**Netlify boundary:** No Netlify Agent Runner or deployment action is to be started. The PR close prevents further PR-driven previews, but it cannot cancel any preview deploy request that Netlify had already accepted from earlier commits. Such existing previews are not production publishes. Do not merge/reopen the PR while Netlify is paused.
+
+**Re-enable hosting only after user approval:** Reopen PR #3 (or create a new PR) after manual PDF acceptance tests. Before production, choose exactly one host: Firebase Hosting or GitHub Pages. Do not restore automatic production deployment until the user confirms the selected host and the deployment configuration has been checked.
