@@ -543,3 +543,19 @@ Required next verification:
 7. Test long text wrapping across multiple generated pages; verify the text remains readable and the UI continues to explain that original PDF layout is not preserved.
 8. Review the Netlify deploy preview before any merge to `main`.
 
+
+
+### 12.8 Lockfile repair and automated verification
+
+**Verification commit:** `9344734e353707171ce8c172323cdfa53c0d7c6b`  
+**One-time workflow run:** [GitHub Actions run 48753186475](https://github.com/thevloger2024/pdf_ai/actions/runs/48753186475).
+
+The feature branch initially failed `npm ci` because `package.json` declared `docx` and `marked`, but the committed `package-lock.json` did not include those direct dependencies or all platform/optional package lock entries required by the dependency tree. The lockfile was regenerated from the declared package manifest and committed to the feature branch.
+
+**Automated verification on the updated feature branch:**
+- `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`: passed.
+- `npm ci --no-audit --no-fund`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed.
+
+The one-time workflow file `.github/workflows/mark3-one-time-lock-repair.yml` is temporary scaffolding and must be removed after verification. Keep the repaired `package-lock.json`; do not regenerate it by hand. The Firebase PR workflow may still require approval or a separate preview check, and no live Netlify production deployment has been performed.
