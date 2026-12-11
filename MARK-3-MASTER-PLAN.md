@@ -516,3 +516,30 @@ These are benchmark examples, not a commitment to implement every Sejda product 
 
 The Sejda online editor documents adding and editing text, images, hyperlinks, shapes, form fields, fill/sign, find/replace, whiteout and annotations. Its tool catalogue also lists split by bookmarks/size/text, OCR, deskew, repair, metadata, flatten, redact, crop, rotate, flip, grayscale and workflow automation. The PDF AI implementation must independently validate feasibility and privacy rather than assume these capabilities are available in its current dependency stack.
 
+### 12.7 Implementation log — first reliability pass
+
+**Work branch:** `feat/mark3-sejda-tool-reliability`  
+**Base:** Sejda benchmark documentation branch; no production branch changes.
+
+The following targeted source changes have been committed to this feature branch:
+
+| File | Change | Verification state |
+|---|---|---|
+| `src/pages/SplitText.tsx` | Generate Download All ZIP from real output Blobs before showing results; use Papa Parse for quoted/multiline CSV records; produce actual XLSX parts from the first worksheet for Excel mode; repeat the first row as a header; clean up generated object URLs. | Source updated; build and browser tests not yet run. |
+| `src/pages/BatchRename.tsx` | Sanitize ZIP entry names, prevent path-like names, make duplicate output names unique case-insensitively, and re-check uniqueness at archive creation. | Source updated; build and browser tests not yet run. |
+| `src/pages/MergePages.tsx` | Strictly reject malformed, reversed, empty and out-of-range ranges; preserve the page order provided by the user; show the specific validation error. | Source updated; build and browser tests not yet run. |
+| `src/pages/Watermark.tsx` | Strict page-range validation, robust invalid-PDF handling, whitespace-normalized watermark text, and font-size fitting to available page width. | Source updated; build and browser tests not yet run. |
+| `src/pages/Edit.tsx` | Reconstruct approximate text rows using PDF coordinates and wrap long text onto additional pages rather than truncating after 100 characters. The output remains a reflowed text-only PDF, not an original-layout editor. | Source updated; build and browser tests not yet run. |
+
+**Important:** These are committed source edits, not yet confirmed working releases. No `npm ci`, `npm run lint`, `npm run build`, unit test, browser workflow, or live production deployment was executed during this pass. Do not merge or describe these changes as production-ready until the build and manual acceptance checks pass.
+
+Required next verification:
+1. Install dependencies from the committed lockfile in a clean environment.
+2. Run `npm run lint` and `npm run build`.
+3. Test CSV files containing quoted commas and embedded newlines; split a multi-sheet workbook and confirm the documented first-sheet behavior; open every generated XLSX and ZIP.
+4. Test duplicate/case-colliding/unsafe rename names and verify every file is present in the ZIP.
+5. Test page ranges such as `1, 3-5`, `5-2`, `1,,3`, `0`, and a range beyond the PDF page count; verify requested page order.
+6. Test watermark ranges and narrow/wide page dimensions; verify no invalid range produces an unchanged “successful” output.
+7. Test long text wrapping across multiple generated pages; verify the text remains readable and the UI continues to explain that original PDF layout is not preserved.
+8. Review the Netlify deploy preview before any merge to `main`.
+
