@@ -1,224 +1,140 @@
-import React, { useState, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useRef, useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { 
-  FileMinus, Combine, SplitSquareHorizontal, FileDown, 
-  FileEdit, Droplets, Image as ImageIcon, Table, Presentation, 
-  FileText, RefreshCw, Layers, ChevronDown, Sparkles, Home
-} from 'lucide-react';
-import { useLanguage } from '../contexts/LanguageContext';
+import { ChevronDown, LayoutGrid } from 'lucide-react';
+import { SEJDA_CATEGORIES, SEJDA_TOOLS, SejdaCategoryId } from '../lib/sejdaToolsCatalog';
 
-const compressTools = [
-  { id: 'pdf', name: 'PDF Compressor', desc: 'Reduce PDF file size', icon: FileMinus, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-950/40', link: '/compress' },
-  { id: 'png', name: 'PNG Compressor', desc: 'Compress transparent PNGs', icon: ImageIcon, color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/40', link: '/compress-tool/png' },
-  { id: 'jpg', name: 'JPG Compressor', desc: 'Reduce JPG image sizes', icon: ImageIcon, color: 'text-orange-600', bg: 'bg-orange-50 dark:bg-orange-950/40', link: '/compress-tool/jpg' },
-  { id: 'excel', name: 'Excel Compressor', desc: 'Optimize XLSX files', icon: Table, color: 'text-teal-600', bg: 'bg-teal-50 dark:bg-teal-950/40', link: '/compress-tool/excel' },
-  { id: 'md', name: 'Markdown Compressor', desc: 'Minify MD documents', icon: FileText, color: 'text-indigo-600', bg: 'bg-indigo-50 dark:bg-indigo-950/40', link: '/compress-tool/md' },
-  { id: 'ppt', name: 'PPT Compressor', desc: 'Compress PPTX files', icon: Presentation, color: 'text-rose-600', bg: 'bg-rose-50 dark:bg-rose-950/40', link: '/compress-tool/ppt' },
+const MEGA_MENU_GROUPS: SejdaCategoryId[] = [
+  'merge',
+  'split',
+  'edit_sign',
+  'compress_scanned',
+  'security',
+  'page_layout',
+  'convert_from',
+  'convert_to',
 ];
-
-const mergeTools = [
-  { id: 'image-to-pdf', name: 'Image to PDF', desc: 'Merge JPG, PNG images to PDF', icon: ImageIcon, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-950/40', link: '/image-to-pdf' },
-  { id: 'merge-pdfs', name: 'Merge PDFs', desc: 'Combine multiple PDFs into one document', icon: Combine, color: 'text-purple-600', bg: 'bg-purple-50 dark:bg-purple-950/40', link: '/merge-pdfs' },
-  { id: 'merge-pages', name: 'Merge Pages to PDF', desc: 'Select and combine specific pages', icon: Layers, color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/40', link: '/merge-pages' },
-];
-
-const convertTools = [
-  { id: 'universal', name: 'Universal Any-to-Any', desc: 'Convert any file type in bulk', icon: Sparkles, color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-950/40', link: '/universal-converter' },
-  { id: 'word2pdf', name: 'Word to PDF', desc: 'Convert DOCX & DOC instantly', icon: FileText, color: 'text-indigo-600', bg: 'bg-indigo-50 dark:bg-indigo-950/40', link: '/convert/word2pdf' },
-  { id: 'jpg2pdf', name: 'JPG to PDF', desc: 'Convert JPG photos into PDF', icon: ImageIcon, color: 'text-orange-600', bg: 'bg-orange-50 dark:bg-orange-950/40', link: '/convert/jpg2pdf' },
-  { id: 'png2pdf', name: 'PNG to PDF', desc: 'Convert PNG images into PDF', icon: ImageIcon, color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/40', link: '/convert/png2pdf' },
-  { id: 'image-to-pdf', name: 'Merge Images to PDF', desc: 'Combine multi-format images to PDF', icon: Layers, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-950/40', link: '/image-to-pdf' },
-  { id: 'from-pdf', name: 'All Converters', desc: 'Explore all PDF conversion tools', icon: RefreshCw, color: 'text-fuchsia-600', bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40', link: '/convert' },
-];
-
-const DropdownContent = ({ items, onClick }: { items: any[], onClick: () => void }) => (
-  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 min-w-[380px]">
-    {items.map((tool) => {
-      const Icon = tool.icon;
-      return (
-        <Link 
-          key={tool.id} 
-          to={tool.link} 
-          onClick={onClick}
-          className="flex items-start gap-3 p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors group"
-        >
-          <div className={`shrink-0 w-9 h-9 rounded-lg ${tool.bg} flex items-center justify-center group-hover:scale-105 transition-transform border border-slate-100 dark:border-slate-800`}>
-            <Icon className={`w-4 h-4 ${tool.color}`} />
-          </div>
-          <div>
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100 mb-0.5">{tool.name}</h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-tight">{tool.desc}</p>
-          </div>
-        </Link>
-      );
-    })}
-  </div>
-);
 
 export function DesktopNavigation() {
-  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const { t } = useLanguage();
+  const [megaOpen, setMegaOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const location = useLocation();
 
-  const handleMouseEnter = (menu: string) => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    setActiveDropdown(menu);
-  };
+  useEffect(() => {
+    setMegaOpen(false);
+  }, [location.pathname]);
 
-  const handleMouseLeave = () => {
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => {
-      setActiveDropdown(null);
-    }, 150);
-  };
-
-  const closeDropdown = () => setActiveDropdown(null);
+  useEffect(() => {
+    if (!megaOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setMegaOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMegaOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [megaOpen]);
 
   return (
-    <nav className="hidden md:flex items-center gap-1 lg:gap-2 text-sm font-medium text-slate-600 dark:text-slate-300">
-      
-      {/* Home */}
-      <Link 
-        to="/" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
-      >
-        <Home className="w-4 h-4" />
-        <span>{t('nav.home')}</span>
-      </Link>
-
-      {/* Universal Any-to-Any Converter */}
-      <Link 
-        to="/universal-converter" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
-      >
-        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-        <span>Universal</span>
-      </Link>
-
-      {/* Convert with Dropdown */}
-      <div 
-        className="relative" 
-        onMouseEnter={() => handleMouseEnter('convert')} 
-        onMouseLeave={handleMouseLeave}
-      >
-        <Link 
-          to="/convert" 
-          className={`px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 ${activeDropdown === 'convert' ? 'bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400' : ''}`}
+    <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+      {/* All Tools Mega-Menu (Sejda-style complete directory) */}
+      <div ref={containerRef} className="relative">
+        <button
+          type="button"
+          aria-expanded={megaOpen}
+          onClick={() => setMegaOpen(prev => !prev)}
+          className={`flex items-center gap-1.5 py-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0 ${
+            megaOpen ? 'text-blue-600 dark:text-blue-400' : ''
+          }`}
         >
-          <RefreshCw className="w-4 h-4" />
-          <span>{t('nav.convert')}</span>
-          <ChevronDown className={`w-3 h-3 transition-transform ${activeDropdown === 'convert' ? 'rotate-180' : ''}`} />
-        </Link>
+          <LayoutGrid className="w-4 h-4" />
+          <span>All PDF Tools</span>
+          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${megaOpen ? 'rotate-180' : ''}`} />
+        </button>
+
         <AnimatePresence>
-          {activeDropdown === 'convert' && (
-            <motion.div 
-              initial={{ opacity: 0, y: 8 }} 
-              animate={{ opacity: 1, y: 0 }} 
-              exit={{ opacity: 0, y: 8 }} 
-              transition={{ duration: 0.15 }}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-2xl overflow-hidden z-50"
+          {megaOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.14 }}
+              className="fixed left-1/2 -translate-x-1/2 top-16 w-[min(1160px,96vw)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl rounded-2xl p-6 z-50 max-h-[80vh] overflow-y-auto"
             >
-              <DropdownContent items={convertTools} onClick={closeDropdown} />
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+                {MEGA_MENU_GROUPS.map(catId => {
+                  const cat = SEJDA_CATEGORIES.find(c => c.id === catId);
+                  const tools = SEJDA_TOOLS.filter(t => t.category === catId);
+                  if (!cat || tools.length === 0) return null;
+
+                  return (
+                    <div key={catId} className="space-y-2">
+                      <div className="text-xs font-bold text-slate-900 dark:text-slate-100 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+                        {cat.label}
+                      </div>
+                      <ul className="space-y-1">
+                        {tools.map(tool => {
+                          const Icon = tool.icon;
+                          return (
+                            <li key={tool.id}>
+                              <Link
+                                to={tool.route}
+                                onClick={() => setMegaOpen(false)}
+                                className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                              >
+                                <Icon className={`w-3.5 h-3.5 shrink-0 ${tool.color}`} />
+                                <span className="truncate">{tool.shortName}</span>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  );
+                })}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Compress with Dropdown */}
-      <div 
-        className="relative" 
-        onMouseEnter={() => handleMouseEnter('compress')} 
-        onMouseLeave={handleMouseLeave}
+      <Link
+        to="/compress"
+        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
       >
-        <Link 
-          to="/compress-hub" 
-          className={`px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 ${activeDropdown === 'compress' ? 'bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400' : ''}`}
-        >
-          <FileMinus className="w-4 h-4" />
-          <span>{t('nav.compress')}</span>
-          <ChevronDown className={`w-3 h-3 transition-transform ${activeDropdown === 'compress' ? 'rotate-180' : ''}`} />
-        </Link>
-        <AnimatePresence>
-          {activeDropdown === 'compress' && (
-            <motion.div 
-              initial={{ opacity: 0, y: 8 }} 
-              animate={{ opacity: 1, y: 0 }} 
-              exit={{ opacity: 0, y: 8 }} 
-              transition={{ duration: 0.15 }}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-2xl overflow-hidden z-50"
-            >
-              <DropdownContent items={compressTools} onClick={closeDropdown} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Merge with Dropdown */}
-      <div 
-        className="relative" 
-        onMouseEnter={() => handleMouseEnter('merge')} 
-        onMouseLeave={handleMouseLeave}
-      >
-        <Link 
-          to="/merge-hub" 
-          className={`px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50 ${activeDropdown === 'merge' ? 'bg-slate-100 dark:bg-slate-800 text-blue-600 dark:text-blue-400' : ''}`}
-        >
-          <Combine className="w-4 h-4" />
-          <span>Merge</span>
-          <ChevronDown className={`w-3 h-3 transition-transform ${activeDropdown === 'merge' ? 'rotate-180' : ''}`} />
-        </Link>
-        <AnimatePresence>
-          {activeDropdown === 'merge' && (
-            <motion.div 
-              initial={{ opacity: 0, y: 8 }} 
-              animate={{ opacity: 1, y: 0 }} 
-              exit={{ opacity: 0, y: 8 }} 
-              transition={{ duration: 0.15 }}
-              className="absolute top-full left-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl rounded-2xl overflow-hidden z-50"
-            >
-              <DropdownContent items={mergeTools} onClick={closeDropdown} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Split */}
-      <Link 
-        to="/split" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
-      >
-        <SplitSquareHorizontal className="w-4 h-4" />
-        <span>{t('nav.split')}</span>
+        Compress
       </Link>
-      
-      {/* Chunk */}
-      <Link 
-        to="/chunk" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
+      <Link
+        to="/pdf-tool/edit-pdf"
+        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
       >
-        <FileDown className="w-4 h-4" />
-        <span>{t('nav.chunk')}</span>
+        Edit
       </Link>
-      
-      {/* Edit */}
-      <Link 
-        to="/edit" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
+      <Link
+        to="/pdf-tool/sign-pdf"
+        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
       >
-        <FileEdit className="w-4 h-4" />
-        <span>{t('nav.edit')}</span>
+        Fill &amp; Sign
       </Link>
-      
-      {/* Watermark */}
-      <Link 
-        to="/watermark" 
-        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
+      <Link
+        to="/merge-pdfs"
+        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
       >
-        <Droplets className="w-4 h-4" />
-        <span>{t('nav.watermark')}</span>
+        Merge
       </Link>
-
+      <Link
+        to="/universal-converter"
+        className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0"
+      >
+        Convert
+      </Link>
     </nav>
   );
 }

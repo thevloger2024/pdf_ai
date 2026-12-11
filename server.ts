@@ -608,6 +608,178 @@ ${text.substring(0, 35000)}`;
     }
   });
 
+  // ============================================================================
+  // SEJDA-GRADE SERVER PDF ENGINES (Ghostscript: Protect, Unlock, Repair, Grayscale)
+  // ============================================================================
+  async function runGhostscriptPdfOp(
+    fileData: string,
+    extraArgs: string[],
+    errorContext: string
+  ): Promise<Buffer> {
+    if (!fileData || typeof fileData !== "string") {
+      throw Object.assign(new Error("Missing PDF payload."), { status: 400 });
+    }
+    const buffer = Buffer.from(fileData, "base64");
+    if (buffer.length === 0) {
+      throw Object.assign(new Error("Uploaded PDF file is empty."), { status: 400 });
+    }
+    if (buffer.length > MAX_UPLOAD_BYTES) {
+      throw Object.assign(new Error("PDF exceeds 35MB server processing limit."), { status: 413 });
+    }
+    if (isBlockedExecutableBuffer(buffer)) {
+      throw Object.assign(new Error("Executable files are not allowed."), { status: 400 });
+    }
+
+    if (!fs.existsSync(TEMP_CONVERSION_DIR)) {
+      fs.mkdirSync(TEMP_CONVERSION_DIR, { recursive: true });
+    }
+
+    const jobId = `gs_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const inputPath = resolveSafeTempPath(`${jobId}_in.pdf`);
+    const outputPath = resolveSafeTempPath(`${jobId}_out.pdf`);
+
+    try {
+      fs.writeFileSync(inputPath, buffer);
+      const args = [
+        "-q",
+        "-dNOPAUSE",
+        "-dBATCH",
+        "-dSAFER",
+        "-sDEVICE=pdfwrite",
+        ...extraArgs,
+        `-sOutputFile=${outputPath}`,
+        inputPath,
+      ];
+      await execFilePromise("gs", args, { timeout: 30000, maxBuffer: 4 * 1024 * 1024 });
+      if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+        throw Object.assign(new Error(`${errorContext} produced an empty PDF.`), { status: 422 });
+      }
+      return fs.readFileSync(outputPath);
+    } finally {
+      try {
+        if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
+      } catch {}
+      try {
+        if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+      } catch {}
+    }
+  }
+
+  app.post("/api/pdf/protect", async (req, res) => {
+    try {
+      const {
+        fileData,
+        userPassword = "",
+        ownerPassword = "",
+        allowPrint = true,
+        allowCopy = false,
+        allowModify = false,
+      } = req.body || {};
+
+      const cleanUser = String(userPassword).slice(0, 128);
+      const cleanOwner = String(ownerPassword || userPassword || "owner").slice(0, 128);
+      if (!cleanUser && !cleanOwner) {
+        return res.status(400).json({ error: "Please provide a password to protect the PDF." });
+      }
+
+      // Compute standard PDF permissions bitmask (negative 32-bit signed integer per PDF spec)
+      let perms = -3904; // base restricted mask
+      if (allowPrint) perms |= 4 | 2048; // low & high resolution printing
+      if (allowModify) perms |= 8 | 32 | 256 | 1024;
+      if (allowCopy) perms |= 16 | 512;
+
+      const gsArgs = [
+        `-sOwnerPassword=${cleanOwner}`,
+        ...(cleanUser ? [`-sUserPassword=${cleanUser}`] : []),
+        "-dEncryptionR=3",
+        "-dKeyLength=128",
+        `-dPermissions=${perms}`,
+      ];
+
+      const outBuf = await runGhostscriptPdfOp(fileData, gsArgs, "PDF encryption");
+      return res.json({
+        success: true,
+        pdfBase64: outBuf.toString("base64"),
+        size: outBuf.length,
+        engine: "ghostscript-rc4-128",
+      });
+    } catch (err: any) {
+      const status = err?.status || 422;
+      return res.status(status).json({
+        error: err?.message || "Failed to encrypt PDF.",
+      });
+    }
+  });
+
+  app.post("/api/pdf/unlock", async (req, res) => {
+    try {
+      const { fileData, password = "" } = req.body || {};
+      const cleanPwd = String(password).slice(0, 128);
+      const gsArgs = cleanPwd ? [`-sPDFPassword=${cleanPwd}`] : [];
+      const outBuf = await runGhostscriptPdfOp(fileData, gsArgs, "PDF decryption");
+      return res.json({
+        success: true,
+        pdfBase64: outBuf.toString("base64"),
+        size: outBuf.length,
+        engine: "ghostscript-unlock",
+      });
+    } catch (err: any) {
+      const msg = String(err?.stderr || err?.message || "");
+      const isBadPwd = /password|invalidaccess/i.test(msg);
+      return res.status(err?.status || 422).json({
+        error: isBadPwd
+          ? "Incorrect PDF password. Please verify the password and try again."
+          : err?.message || "Failed to unlock PDF.",
+      });
+    }
+  });
+
+  app.post("/api/pdf/repair", async (req, res) => {
+    try {
+      const { fileData } = req.body || {};
+      const outBuf = await runGhostscriptPdfOp(
+        fileData,
+        ["-dPDFSETTINGS=/prepress", "-dCompatibilityLevel=1.6"],
+        "PDF repair"
+      );
+      return res.json({
+        success: true,
+        pdfBase64: outBuf.toString("base64"),
+        size: outBuf.length,
+        engine: "ghostscript-repair",
+      });
+    } catch (err: any) {
+      return res.status(err?.status || 422).json({
+        error: err?.message || "Failed to repair PDF structure.",
+      });
+    }
+  });
+
+  app.post("/api/pdf/grayscale", async (req, res) => {
+    try {
+      const { fileData } = req.body || {};
+      const outBuf = await runGhostscriptPdfOp(
+        fileData,
+        [
+          "-sColorConversionStrategy=Gray",
+          "-dProcessColorModel=/DeviceGray",
+          "-dCompatibilityLevel=1.5",
+        ],
+        "PDF grayscale conversion"
+      );
+      return res.json({
+        success: true,
+        pdfBase64: outBuf.toString("base64"),
+        size: outBuf.length,
+        engine: "ghostscript-devicegray",
+      });
+    } catch (err: any) {
+      return res.status(err?.status || 422).json({
+        error: err?.message || "Failed to convert PDF to grayscale.",
+      });
+    }
+  });
+
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },

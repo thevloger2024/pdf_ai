@@ -24,12 +24,12 @@ export function TourGuide() {
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
   useEffect(() => {
-    const hasSeen = localStorage.getItem('has_seen_tour');
-    if (!hasSeen) {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tour') === '1') {
       const timer = setTimeout(() => {
         setIsVisible(true);
         updateTargetRect(0);
-      }, 1500);
+      }, 400);
       return () => clearTimeout(timer);
     }
   }, []);

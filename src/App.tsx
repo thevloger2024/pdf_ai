@@ -44,6 +44,7 @@ const MergePages = React.lazy(() => import('./pages/MergePages'));
 const ImageToPdf = React.lazy(() => import('./pages/ImageToPdf'));
 const Profile = React.lazy(() => import('./pages/Profile'));
 const UniversalConverter = React.lazy(() => import('./pages/UniversalConverter'));
+const SejdaToolPage = React.lazy(() => import('./pages/SejdaToolPage'));
 
 function Layout({ children, user, loading }: { children: React.ReactNode, user: User | null, loading: boolean }) {
   const { t, language, setLanguage } = useLanguage();
@@ -102,40 +103,43 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
-      <header className="sticky top-0 z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors duration-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 font-bold text-xl text-blue-600 dark:text-blue-400 tracking-tight">
-            <FileText className="h-6 w-6" />
-            PDF AI
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+      <header className="sticky top-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors duration-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+          <Link to="/" className="flex items-center gap-2 font-display font-extrabold text-xl text-slate-900 dark:text-white tracking-tight whitespace-nowrap shrink-0">
+            <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+            <span>PDF AI</span>
           </Link>
           
           <div id="nav-tour-tools" className="hidden md:flex items-center">
             <DesktopNavigation />
           </div>
-          
-          <div className="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <button
-              onClick={() => setIsQaModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
-              title="Automated QA Test Suite & Engine Diagnostics"
-            >
-              <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> QA Hub
-            </button>
+
+          <div className="flex items-center gap-2 shrink-0">
             {user?.role === 'admin' && (
-              <Link to="/admin" className="flex items-center gap-1 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 bg-purple-50 dark:bg-purple-900/30 px-3 py-1.5 rounded-full">
+              <Link to="/admin" className="hidden md:inline-flex items-center gap-1 text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline px-2 py-1 whitespace-nowrap">
                 <Settings className="h-4 w-4" /> Admin
               </Link>
             )}
-            <button onClick={toggleDarkMode} className="p-2 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title="Toggle Dark Mode">
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              aria-label="Toggle color theme"
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
               {isDarkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>
-          </div>
-
-          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')}
+              aria-label="Toggle language"
+              className="md:hidden p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Languages className="h-5 w-5" />
+            </button>
             {!loading && (
               user ? (
-                <div className="flex items-center gap-1.5 md:gap-3">
+                <div className="flex items-center gap-2">
                   <Link to="/profile" className="hidden sm:flex items-center gap-2 hover:opacity-80 transition-opacity" title="View Profile">
                     {user.photoURL ? (
                       <img src={user.photoURL} alt="Profile" className="h-8 w-8 rounded-full border border-slate-200 dark:border-slate-700" referrerPolicy="no-referrer" />
@@ -143,62 +147,57 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
                       <UserCircle className="h-8 w-8 text-slate-400 dark:text-slate-500" />
                     )}
                   </Link>
-                  <button onClick={handleLogout} className="p-2 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors" title="Log out">
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    aria-label="Log out"
+                    className="p-2 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                  >
                     <LogOut className="h-5 w-5" />
-                  </button>
-                  <button onClick={toggleDarkMode} className="md:hidden p-2 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title="Toggle Dark Mode">
-                    {isDarkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                  </button>
-                  <button onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')} className="md:hidden p-2 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title={t('lang.toggle')}>
-                    <Languages className="h-5 w-5" />
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 md:gap-3">
-                  <button onClick={handleLogin} className="bg-blue-600 hover:bg-blue-700 text-white px-3 md:px-4 py-1.5 md:py-2 rounded-full font-medium text-xs md:text-sm transition-colors shadow-sm">
-                    Sign In
-                  </button>
-                  <button onClick={toggleDarkMode} className="md:hidden p-2 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title="Toggle Dark Mode">
-                    {isDarkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                  </button>
-                  <button onClick={() => setLanguage(language === 'en' ? 'hi' : 'en')} className="md:hidden p-2 rounded-full text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors" title={t('lang.toggle')}>
-                    <Languages className="h-5 w-5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={handleLogin}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap shrink-0"
+                >
+                  Sign In
+                </button>
               )
             )}
-
           </div>
         </div>
+      </header>
 
-        </header>
-
-      <main className="flex-1 w-full flex flex-col">
+      <main className="flex-1 w-full min-w-0 flex flex-col overflow-x-clip">
         {location.pathname !== '/' && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-6 md:pt-8 -mb-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full pt-5 -mb-2">
             <button 
+              type="button"
               onClick={() => navigate(-1)} 
-              className="flex items-center gap-2 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors font-medium w-fit"
+              className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors w-fit"
             >
-              <ArrowLeft className="w-4 h-4" /> Back
+              <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
           </div>
         )}
         {children}
       </main>
 
-      <footer className="bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 py-12 mt-auto transition-colors duration-200">
+      <footer className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-10 mt-auto transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-bold text-lg">
+          <div className="flex items-center gap-2 text-slate-900 dark:text-slate-100 font-display font-bold text-base">
             <FileText className="h-5 w-5 text-blue-600 dark:text-blue-400" />
             PDF AI
           </div>
           <div className="flex flex-wrap justify-center gap-6 text-sm text-slate-500 dark:text-slate-400">
             <button
+              type="button"
               onClick={() => setIsQaModalOpen(true)}
               className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
             >
-              <Activity className="w-4 h-4 text-emerald-500" /> QA Test Hub
+              <Activity className="w-4 h-4 text-emerald-500" /> QA Diagnostics
             </button>
             <Link to="/about" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
               <Info className="w-4 h-4" /> About Us
@@ -210,26 +209,14 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
               <Phone className="w-4 h-4" /> Contact
             </Link>
             <Link to="/developer" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-              <UserIcon className="w-4 h-4" /> Meet the Developer
+              <UserIcon className="w-4 h-4" /> Developer
             </Link>
           </div>
-          <div className="text-sm text-slate-400 dark:text-slate-500">
+          <div className="text-xs text-slate-400 dark:text-slate-500">
             &copy; {new Date().getFullYear()} {t('footer.rights')}
           </div>
         </div>
       </footer>
-
-      {/* Floating Feedback Button */}
-      <a
-        href="mailto:thevloger2024@gmail.com?subject=Feedback%20for%20PDF%20AI"
-        className="fixed bottom-6 right-6 z-50 p-3 bg-blue-600 text-white rounded-full shadow-lg hover:bg-blue-700 hover:scale-105 transition-all duration-200 flex items-center justify-center group"
-        title="Send Feedback"
-      >
-        <MessageSquare className="w-6 h-6" />
-        <span className="max-w-0 overflow-hidden whitespace-nowrap group-hover:max-w-xs group-hover:ml-2 transition-all duration-300 ease-in-out font-medium">
-          Feedback
-        </span>
-      </a>
 
       {/* QA Diagnostics Modal */}
       <QADashboardModal
@@ -240,10 +227,31 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
   );
 }
 
+const SEJDA_DIRECT_SLUGS = [
+  'edit-pdf', 'sign-pdf', 'create-forms', 'fill-forms', 'annotate-pdf',
+  'remove-annotations', 'pdf-metadata', 'alternate-mix', 'split-by-pages',
+  'extract-pages', 'delete-pages', 'split-in-half', 'split-by-size',
+  'split-by-bookmarks', 'split-by-text', 'grayscale-pdf', 'deskew-pdf',
+  'ocr-pdf', 'repair-pdf', 'protect-pdf', 'unlock-pdf', 'flatten-pdf',
+  'redact-pdf', 'crop-pdf', 'resize-pdf', 'nup-pdf', 'header-footer',
+  'bates-numbering', 'page-numbers', 'rotate-pdf', 'extract-images',
+  'bookmarks', 'compare-pdf', 'pdf-to-jpg', 'pdf-to-text', 'html-to-pdf',
+];
+
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') return false;
+      if (sessionStorage.getItem('pdf_ai_splash_seen') === '1') return false;
+      sessionStorage.setItem('pdf_ai_splash_seen', '1');
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     // Check for redirect result on mount
@@ -271,7 +279,12 @@ export default function App() {
           <Layout user={user} loading={loading}>
             <Suspense fallback={<div className="flex h-[50vh] items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" /></div>}>
               <Routes>
-                <Route path="/" element={<Home />} />
+                <Route path="/" element={<Home user={user} />} />
+                <Route path="/all-tools" element={<Home user={user} />} />
+                <Route path="/pdf-tool/:toolId" element={<SejdaToolPage user={user} />} />
+                {SEJDA_DIRECT_SLUGS.map(slug => (
+                  <Route key={slug} path={`/${slug}`} element={<SejdaToolPage forcedToolId={slug} user={user} />} />
+                ))}
                 <Route path="/universal-converter" element={<UniversalConverter user={user} />} />
                 <Route path="/any-converter" element={<UniversalConverter user={user} />} />
                 <Route path="/convert" element={<Convert />} />
@@ -296,7 +309,7 @@ export default function App() {
                 <Route path="/profile" element={<Profile user={user} />} />
                 <Route path="/developer" element={<Developer />} />
                 <Route path="/about" element={<StaticPage title="About Us" content="Welcome to PDF AI. The ultimate tool for processing PDFs quickly, securely, and seamlessly directly in your browser." />} />
-                <Route path="/privacy" element={<StaticPage title="Privacy Policy" content="Your privacy is paramount. Most of our tools run directly in your browser meaning your files never leave your device unless using our AI features. Files uploaded for AI analysis are processed securely and not retained." />} />
+                <Route path="/privacy" element={<StaticPage title="Privacy Policy" content="Your privacy is paramount. Most of our tools run directly in your browser meaning your files never leave your device unless using our AI or encryption features. Files uploaded for processing are deleted immediately." />} />
                 <Route path="/contact" element={<StaticPage title="Contact Us" content="Need help? Contact our admin at thevloger2024@gmail.com." />} />
               </Routes>
             </Suspense>
@@ -307,3 +320,4 @@ export default function App() {
     </ErrorBoundary>
   );
 }
+
