@@ -80,14 +80,18 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
       await loginWithGoogle();
       toast.success('Successfully logged in!');
     } catch (error: any) {
-      console.error(error);
-      if (error.code === 'auth/popup-blocked') {
+      const code = error?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      }
+      console.warn('Google sign-in warning:', code || error?.message);
+      if (code === 'auth/popup-blocked') {
         toast.error('Login popup was blocked by the browser. Please allow popups or open in a new tab.', { duration: 6000 });
-      } else if (error.message === 'storage-restricted' || error.message?.includes('closing') || error.message?.includes('hidden')) {
+      } else if (error?.message === 'storage-restricted' || error?.message?.includes('closing') || error?.message?.includes('hidden')) {
         toast.error('Third-party cookies/storage are blocked. Please open the app in a new tab to log in.', { duration: 8000 });
-      } else if (error.code === 'auth/unauthorized-domain') {
-        toast.error('Sign-in failed: Domain not authorized. Add this URL to Firebase Console > Authentication > Settings > Authorized Domains.', { duration: 10000 });
-      } else if (error.code !== 'auth/popup-closed-by-user') {
+      } else if (code === 'auth/unauthorized-domain') {
+        toast.error(`Sign-in failed: Domain "${window.location.hostname}" is not authorized in Firebase Authentication.`, { duration: 10000 });
+      } else {
         toast.error('Failed to log in. Try opening the app in a new tab if you are in preview.', { duration: 6000 });
       }
     }

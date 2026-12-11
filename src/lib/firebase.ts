@@ -108,13 +108,8 @@ const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const loginWithGoogle = async () => {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return await handleAuthResult(result.user);
-  } catch (error: any) {
-    console.error('Popup login error:', error);
-    throw error;
-  }
+  const result = await signInWithPopup(auth, googleProvider);
+  return await handleAuthResult(result.user);
 };
 
 export const checkRedirectResult = async () => {
