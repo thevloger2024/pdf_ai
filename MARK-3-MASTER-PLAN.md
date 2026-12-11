@@ -597,18 +597,22 @@ The temporary workflow `.github/workflows/mark3-one-time-lock-repair.yml` is ver
 ### 12.11 Google AI Studio GitHub import and two-way sync
 
 **Canonical repository:** `https://github.com/thevloger2024/pdf_ai`  
-**Branch to import for the latest work:** `feat/mark3-sejda-tool-reliability`  
+**Branches and import target:** `main` contains the owner's latest `pdf-ai.zip` snapshot (commit `ebdec0c6122b8e8015094611f14948d36117c5b1`); `feat/mark3-sejda-tool-reliability` remains the separate Sejda reliability development branch.  
 **Default branch:** `main`  
 **Repository visibility at documentation time:** public.  
 **Important:** Do not create a second repository, rename this repository, delete it, force-push it, or merge the feature branch merely to make AI Studio connect.
+
+**Latest ZIP sync and connection boundary (December 11, 2026):** The owner pushed the contents of `pdf-ai.zip` to `main` in commit `ebdec0c6122b8e8015094611f14948d36117c5b1` (68 files changed). GitHub confirmed this commit as the `main` head. To continue editing that exact snapshot in AI Studio, import `main`. A repository code file, workflow, README or environment variable cannot grant Google OAuth consent or create the AI Studio-to-GitHub binding; the owner must authorize the Google AI Studio GitHub App and use the supported import/link controls in AI Studio.
 
 Google AI Studio's supported workflow is:
 1. Open Google AI Studio Build mode: `https://aistudio.google.com/apps`.
 2. In the prompt input area, choose **Add files (+) → Import from GitHub**.
 3. Authorize the official Google AI Studio GitHub App when prompted.
-4. Select `thevloger2024/pdf_ai`. Choose `feat/mark3-sejda-tool-reliability` as the branch when the importer offers branch selection. Do not select `main` for this work-in-progress snapshot because the newest reliability work is on the feature branch.
+4. Select `thevloger2024/pdf_ai`. Choose `main` when continuing from the latest ZIP snapshot. Choose `feat/mark3-sejda-tool-reliability` only when intentionally continuing the separate Sejda reliability work. These branches are not interchangeable; do not assume changes from one are present in the other.
 5. After import, open the app's **Settings → GitHub** tab and confirm that the existing repository/branch is linked for two-way sync. Use **Pull** before starting to edit if GitHub has newer commits.
 6. Before any AI Studio push, review the file/commit diff and verify it targets `thevloger2024/pdf_ai` and the intended feature branch. Never let AI Studio create a replacement repository for this project.
+
+**Firebase workflow safety follow-up (December 11, 2026):** The ZIP snapshot changed the Firebase workflows so a push to `main` could trigger a live Firebase deploy. GitHub Actions run `48769791010` was triggered by commit `ebdec0c` but failed at `npm ci`; the build and Firebase deploy steps were skipped, so that run did not deploy. The previously approved safeguards were restored on `main`: `firebase-hosting-merge.yml` is manual-dispatch only (commit `031befe239a4defe9bc3abd84389329e9662069e`), and `firebase-hosting-pull-request.yml` is build-only (commit `4a6afcbf540991fec6b54be1180efd4e2e6307d1`). Do not switch either workflow back to automatic live deployment without the owner's separate approval.
 
 GitHub authorization troubleshooting:
 - Open GitHub **Settings → Applications → Installed GitHub Apps → Google AI Studio → Configure**. Under repository access, grant Google AI Studio access to `thevloger2024/pdf_ai` (or use All repositories only if the owner explicitly prefers that), then save.
