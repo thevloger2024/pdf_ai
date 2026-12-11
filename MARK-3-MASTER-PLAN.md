@@ -448,3 +448,71 @@ Important sources include:
 - `public/*` assets and SEO files
 
 Large dependency lockfiles and binary/asset payloads were inventoried but not semantically reviewed line by line. No local build, Firebase emulator test, production deployment, or live user workflow was executed during this repository review.
+
+---
+
+## 12. Sejda Benchmark and Existing-Tool Functional Enablement
+
+**Benchmark reviewed:** 2026-12-11  
+**Reference:** [Sejda official PDF tools](https://www.sejda.com/) and [Sejda online PDF editor](https://www.sejda.com/pdf-editor).
+
+This section records a feature benchmark and an implementation scope. It does not mean any new tool has already been implemented. Do not copy Sejda branding, source code, assets, or proprietary UI. Use the public product only as a functional reference.
+
+### 12.1 Scope decision
+
+The first objective is to make every PDF/document tool already offered by PDF AI genuinely usable end-to-end and improve the correctness of its output. Do not add a large catalogue of new tools before existing advertised workflows are working and tested. Keep PDF AI browser-first and local-file processing by default. Do not upload user PDFs or add paid/third-party processing APIs without explicit owner approval and a clear consent flow.
+
+### 12.2 Sejda capabilities used as functional references
+
+Sejda's official tool catalogue groups capabilities across merge, split, edit/sign, compression, security, conversion, page management, document metadata, scans/OCR and automation. Specific reference workflows include:
+
+- Merge: combine PDFs/images, alternate and mix pages, organize page order.
+- Split: extract selected pages, split by ranges/every page, bookmarks, two-page scans, target file size or recurring text.
+- Edit and sign: add/edit text, images, links and shapes; fill forms; create form fields; draw/type/upload signatures; annotate and highlight.
+- Security and output: password protect/unlock, flatten forms/annotations, redact, watermark.
+- Page/document operations: crop, rotate, flip, resize, grayscale, page numbers, headers/footers, Bates numbering, bookmarks, metadata editing, extract images, remove annotations.
+- Conversion and scans: PDF to Word/Excel/PowerPoint/images/text, Word/HTML/images to PDF, OCR and deskew.
+- Advanced: repair damaged PDFs, compare two PDFs, and chain multiple operations into workflows.
+
+These are benchmark examples, not a commitment to implement every Sejda product feature in this phase.
+
+### 12.3 Existing PDF AI tools — required functional work
+
+| Existing PDF AI tool | Current audited behavior / known limitation | Required acceptance checks |
+|---|---|---|
+| PDF Merge | Implemented with pdf-lib; page copying and drag ordering exist. | Multiple PDFs, mixed page sizes, reordered inputs, invalid/encrypted files, correct page count and output openability. |
+| Merge Selected Pages | Implemented; malformed page-range tokens may be silently ignored. | Strict range parser; explain invalid, duplicate, reversed and out-of-range tokens; preserve requested order. |
+| PDF Split / Extract | Implemented with selectable/reorderable page tiles. | Single/multiple selection, ordering, all/clear, page boundaries, empty selection, encrypted/corrupt inputs. |
+| PDF Chunk | Implemented by pages-per-chunk with individual and ZIP output. | Exact chunk boundaries, final partial chunk, safe names, ZIP contents, large-file handling. |
+| PDF Compress | Current rasterization can remove selectable text, links, forms, vector content and accessibility semantics; output target size is heuristic. | Clear mode/trade-off explanation; preserve original by default; add safe image/resource optimization where possible; validate page appearance, output size and searchable text according to selected mode. Never promise a target size that was not achieved. |
+| PDF Watermark | Implemented with text watermark settings; Unicode and off-page bounds need review. | Per-page/range selection, opacity, color, position, font-size bounds, repeated preview/export consistency, image watermark only if supported safely. |
+| PDF Text Editor | Currently extracts text and reconstructs a new text-only PDF; it is not a layout-preserving editor. | Keep this limitation explicit unless replaced by a real editing engine; prevent silent line truncation; support wrapping and safe page overflow; preserve original pages/layout only when actually supported. |
+| PDF Converters | Several PDF/document/image conversions are routed through client-side libraries; output fidelity varies by format. | Validate each advertised conversion independently; report unsupported content honestly; test fonts, tables, images, multi-page inputs, layout, output MIME/extension and file openability. |
+| Text / CSV / Markdown Split | Download All ZIP is not correctly generated; Excel mode emits CSV-named parts; raw newline splitting can break quoted CSV records. | Generate ZIP before enabling Download All; use PapaParse/CSV-aware parsing; create real XLSX or label the mode accurately; preserve quoted multiline cells and headers. |
+| Batch Rename | Duplicate generated names may collide inside ZIP output. | Deterministic collision-safe names, extension preservation, path traversal protection, Unicode/special character tests and correct ZIP manifest. |
+| Image / Office compression | Existing browser-side compression/repacking. | Validate output opens, compare actual byte size, preserve supported formats and warn when recompression does not reduce size. |
+| Local history / file download | IndexedDB history is local and capped at 100 items. | Clear/restore/download flows, stale object URL cleanup, storage quota errors and no private file content uploaded for history. |
+
+### 12.4 Priority order
+
+1. **P0 — Make existing controls truthful and functional:** fix Split Text ZIP download, CSV parsing/XLSX labeling, batch-rename collisions, page-range validation, PDF editor text truncation/wrapping, and output/error handling.
+2. **P1 — Improve core PDF workflows:** strengthen merge/split/chunk/watermark, introduce compression modes with explicit quality/semantics trade-offs, and validate every currently advertised converter.
+3. **P2 — Add test coverage:** introduce unit tests for page ranges, file naming, CSV splitting and format selection; add browser-level workflow tests for upload → configure → process → preview → download. Add malformed, encrypted and oversized input coverage.
+4. **P3 — Consider Sejda-inspired new tools only after P0–P2:** page rotate/delete/crop/organize, fill/sign, annotation, protect/unlock, OCR, compare, repair, redact, flatten and metadata. Evaluate technical feasibility, privacy, licensing, browser memory and dependency size separately before adding each.
+
+### 12.5 Safety, privacy and implementation rules
+
+- Keep PDF processing in the browser unless the owner separately approves a server-side design.
+- Never place Gemini, OCR-provider, signing or other private API keys in Vite client-side variables or committed source.
+- Do not pretend that browser-only libraries can perform true OCR, robust repair, arbitrary existing-text replacement, or standards-grade redaction unless the selected implementation actually supports it.
+- Redaction must remove underlying text/image data, not merely paint a black rectangle over it. Provide a warning and test copied/searchable text in the exported result.
+- Password removal/unlocking must require the proper password/authorization; do not bypass document security.
+- Preserve the original input and offer a new output file; do not overwrite the user's source PDF.
+- Show progress, cancellation where safe, file/page limits, precise errors, and confirmed completion states.
+- Avoid changing Firebase project/database IDs, Firestore rules, authentication, deployment configuration or production hosting as part of tool-parity work unless the owner explicitly approves that separate change.
+- Update this master plan when implementation status changes from planned to implemented, with commit SHA and actual lint/build/test evidence.
+
+### 12.6 Benchmark notes
+
+The Sejda online editor documents adding and editing text, images, hyperlinks, shapes, form fields, fill/sign, find/replace, whiteout and annotations. Its tool catalogue also lists split by bookmarks/size/text, OCR, deskew, repair, metadata, flatten, redact, crop, rotate, flip, grayscale and workflow automation. The PDF AI implementation must independently validate feasibility and privacy rather than assume these capabilities are available in its current dependency stack.
+
