@@ -24,8 +24,11 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
+
+      - name: Report toolchain versions
+        run: node --version && npm --version
 
       - name: Regenerate npm lockfile from package.json
         run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
