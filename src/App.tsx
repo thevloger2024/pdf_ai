@@ -36,6 +36,10 @@ const MergeHub = React.lazy(() => import('./pages/MergeHub'));
 const MergePdfs = React.lazy(() => import('./pages/MergePdfs'));
 const MergePages = React.lazy(() => import('./pages/MergePages'));
 const Profile = React.lazy(() => import('./pages/Profile'));
+const OrganizePdf = React.lazy(() => import('./pages/OrganizePdf'));
+const CropPdf = React.lazy(() => import('./pages/CropPdf'));
+const SignPdf = React.lazy(() => import('./pages/SignPdf'));
+const PdfMetadata = React.lazy(() => import('./pages/PdfMetadata'));
 
 function Layout({ children, user, loading }: { children: React.ReactNode, user: User | null, loading: boolean }) {
   const { t, language, setLanguage } = useLanguage();
@@ -255,6 +259,10 @@ export default function App() {
             <Route path="/edit" element={<Edit user={user} />} />
             <Route path="/rename" element={<BatchRename />} />
             <Route path="/watermark" element={<Watermark user={user} />} />
+            <Route path="/organize" element={<OrganizePdf />} />
+            <Route path="/crop" element={<CropPdf />} />
+            <Route path="/sign" element={<SignPdf />} />
+            <Route path="/metadata" element={<PdfMetadata />} />
             <Route path="/admin" element={<Admin user={user} />} />
             <Route path="/profile" element={<Profile user={user} />} />
             <Route path="/developer" element={<Developer />} />

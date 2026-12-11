@@ -669,3 +669,27 @@ Public exposure note:
 
 
 **Deployment environment adjustment:** The owner enabled Pages source successfully (the `configure-pages` step passed and the Pages artifact uploaded), but the first deploy job was rejected before a runner was assigned. The workflow now targets a separate `github-pages-feature` environment rather than reusing a potentially branch-restricted `github-pages` environment. The deployment action supports a custom environment name; the deployment remains limited to the feature branch and `dist` artifact.
+
+### 12.14 Sejda-inspired browser tools — first feature batch (2026-12-11)
+
+**Owner request:** Add more Sejda-referenced PDF functions to the existing PDF AI app. This is an independent implementation, not a Sejda API or white-label integration. Do not copy Sejda branding, proprietary code, assets, or UI.
+
+**Scope added in this batch:**
+- **Organize PDF:** reorder pages with keyboard/pointer drag-and-drop; rotate pages individually or all together; remove unwanted pages; export a rebuilt PDF.
+- **Crop PDF:** apply consistent crop-box margins in millimetres across pages.
+- **Sign PDF:** draw a visible signature with mouse, stylus, or touch and place it on the last page or every page.
+- **Edit PDF metadata:** update title, author, subject, keywords, creator, and producer.
+
+**Privacy and truthful-capability rules:**
+- All four tools process the selected PDF locally in the browser. No Sejda service, paid API, or server upload is used.
+- Crop changes the visible PDF crop box; it is not redaction and does not securely remove hidden content outside the crop.
+- The signature tool embeds a visible signature image only; it is not a certificate-based cryptographic digital signature or identity verification.
+- Page reordering rebuilds the document by copying pages; some document-level features such as interactive form fields or bookmarks may not survive this operation.
+- Password-protected, damaged, or unusually structured PDFs may fail to load; failures must be shown rather than silently producing partial output.
+- Do not claim OCR, robust PDF repair, standards-grade redaction, password encryption/decryption, or existing-text replacement until a suitable implementation and security review are complete.
+
+**Files added:** `src/pages/OrganizePdf.tsx`, `src/pages/CropPdf.tsx`, `src/pages/SignPdf.tsx`, `src/pages/PdfMetadata.tsx`.
+
+**Integration:** Added routes in `src/App.tsx`, home-page cards in `src/pages/Home.tsx`, and a More PDF Tools menu in `src/components/Navigation.tsx`.
+
+**Verification status at commit creation:** Pending GitHub Actions TypeScript and production build checks. Do not describe these features as deployment-ready until both checks pass.

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import SEO from '../components/SEO';
-import { FileDown, FileMinus, SplitSquareHorizontal, FileText, ArrowRight, Clock, Download, Trash2, Droplets, Combine, RefreshCw , FolderArchive} from 'lucide-react';
+import { FileDown, FileMinus, SplitSquareHorizontal, FileText, ArrowRight, Clock, Download, Trash2, Droplets, Combine, RefreshCw, FolderArchive, Layers, Crop, PenLine, FileCog } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -16,6 +16,10 @@ const getTools = (t: any) => [
   { id: 'edit', name: t('tool.edit'), desc: t('tool.edit.desc'), icon: FileText, color: 'text-orange-600', bg: 'bg-orange-50', link: '/edit' },
   { id: 'watermark', name: t('tool.watermark'), desc: t('tool.watermark.desc'), icon: Droplets, color: 'text-cyan-600', bg: 'bg-cyan-50', link: '/watermark' },
   { id: 'rename', name: 'Batch Rename', desc: 'Rename multiple files simultaneously and download as a ZIP.', icon: FolderArchive, color: 'text-indigo-600', bg: 'bg-indigo-50', link: '/rename' },
+  { id: 'organize', name: 'Organize PDF', desc: 'Reorder, rotate, and remove PDF pages.', icon: Layers, color: 'text-blue-600', bg: 'bg-blue-50', link: '/organize' },
+  { id: 'crop', name: 'Crop PDF', desc: 'Adjust the visible page margins in a PDF.', icon: Crop, color: 'text-cyan-600', bg: 'bg-cyan-50', link: '/crop' },
+  { id: 'sign', name: 'Sign PDF', desc: 'Draw and place a visible signature on your PDF.', icon: PenLine, color: 'text-violet-600', bg: 'bg-violet-50', link: '/sign' },
+  { id: 'metadata', name: 'PDF Metadata', desc: 'Edit title, author, subject, creator, and keywords.', icon: FileCog, color: 'text-amber-600', bg: 'bg-amber-50', link: '/metadata' },
 ];
 
 export default function Home() {
