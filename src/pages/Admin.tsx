@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { User } from '../types';
-import { db } from '../lib/firebase';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { collection, query, orderBy, limit, getDocs, doc, getDoc, setDoc } from 'firebase/firestore';
 import { Users, Activity, Settings, Database, Loader2, Code, Image as ImageIcon, BarChart } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
@@ -64,6 +64,9 @@ export default function Admin({ user }: { user: User | null }) {
       } catch (error) {
         console.error("Failed to fetch admin data", error);
         toast.error("Failed to fetch admin data.");
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'admin_dashboard');
+        } catch {}
       } finally {
         setLoading(false);
       }
@@ -89,11 +92,11 @@ export default function Admin({ user }: { user: User | null }) {
       }
 
       const updatedProfile = {
-        name: devProfile.name,
-        role: devProfile.role,
-        bio: devProfile.bio,
-        imageUrl: finalImageUrl,
-        skills: devProfile.skills.split(',').map(s => s.trim()).filter(Boolean),
+        name: devProfile.name.slice(0, 120),
+        role: devProfile.role.slice(0, 160),
+        bio: devProfile.bio.slice(0, 3000),
+        imageUrl: (finalImageUrl || '').slice(0, 200000),
+        skills: devProfile.skills.split(',').map(s => s.trim()).filter(Boolean).slice(0, 25),
         socialLinks: devProfile.socialLinks
       };
 
@@ -104,6 +107,9 @@ export default function Admin({ user }: { user: User | null }) {
     } catch (error) {
       console.error('Error saving developer profile:', error);
       toast.error('Failed to save profile. Please try again.', { id: toastId });
+      try {
+        handleFirestoreError(error, OperationType.WRITE, 'site_settings/developer_profile');
+      } catch {}
     } finally {
       setDevSaving(false);
     }

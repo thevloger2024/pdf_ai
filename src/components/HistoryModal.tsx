@@ -2,6 +2,8 @@ import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, FileText, Download, Trash2, BarChart2 } from 'lucide-react';
 import { HistoryItem } from '../lib/storage';
+import { PdfThumbnail } from './PdfThumbnail';
+import { downloadFile } from '../lib/utils';
 
 interface HistoryModalProps {
   isOpen: boolean;
@@ -22,14 +24,7 @@ export function HistoryModal({ isOpen, onClose, history, onClearHistory }: Histo
   });
 
   const downloadHistoryItem = (item: HistoryItem) => {
-    const url = URL.createObjectURL(item.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = item.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 100);
+    downloadFile(item.blob, item.name);
   };
 
   return (
@@ -119,8 +114,8 @@ export function HistoryModal({ isOpen, onClose, history, onClearHistory }: Histo
                     {history.map((item) => (
                       <div key={item.id} className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors gap-3">
                         <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
-                          <div className="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center flex-shrink-0">
-                            <FileText className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                          <div className="shrink-0 rounded border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+                            <PdfThumbnail file={item.blob} width={40} />
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="font-medium text-slate-900 dark:text-slate-200 truncate">{item.name}</p>

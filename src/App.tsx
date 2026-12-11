@@ -9,12 +9,17 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, formatUser, loginWithGoogle, checkRedirectResult, logout } from './lib/firebase';
 import { User } from './types';
-import { FileText, MessageSquare, Settings, UserCircle, LogOut, ArrowLeft, RefreshCw, Loader2, Moon, Sun, Info, Lock, Phone, User as UserIcon, Home as HomeIcon, FileMinus, SplitSquareHorizontal, FileDown, FileEdit, Sparkles, Menu, X, Languages, Droplets, Combine } from 'lucide-react';
+import { FileText, MessageSquare, Settings, UserCircle, LogOut, ArrowLeft, RefreshCw, Loader2, Moon, Sun, Info, Lock, Phone, User as UserIcon, Home as HomeIcon, FileMinus, SplitSquareHorizontal, FileDown, FileEdit, Sparkles, Menu, X, Languages, Droplets, Combine, Activity } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
+import { ProcessingProvider } from './contexts/ProcessingContext';
+import { GlobalProgressBar } from './components/GlobalProgressBar';
+import { IdleWarning } from './components/IdleWarning';
 import { TourGuide } from './components/TourGuide';
 import { DesktopNavigation } from './components/Navigation';
 import { SplashScreen } from './components/SplashScreen';
+import { QADashboardModal } from './components/QADashboardModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Lazy loaded Pages to drastically improve initial load time and login speed
 const Home = React.lazy(() => import('./pages/Home'));
@@ -22,7 +27,8 @@ const Compress = React.lazy(() => import('./pages/Compress'));
 const SplitHub = React.lazy(() => import('./pages/SplitHub'));
 const SplitPdf = React.lazy(() => import('./pages/SplitPdf'));
 const SplitText = React.lazy(() => import('./pages/SplitText'));
-const Chunk = React.lazy(() => import('./pages/Chunk'));
+const ChunkHub = React.lazy(() => import('./pages/ChunkHub'));
+const ChunkPdf = React.lazy(() => import('./pages/ChunkPdf'));
 const Edit = React.lazy(() => import('./pages/Edit'));
 const Watermark = React.lazy(() => import('./pages/Watermark'));
 const Admin = React.lazy(() => import('./pages/Admin'));
@@ -35,13 +41,16 @@ const CompressTool = React.lazy(() => import('./pages/CompressTool'));
 const MergeHub = React.lazy(() => import('./pages/MergeHub'));
 const MergePdfs = React.lazy(() => import('./pages/MergePdfs'));
 const MergePages = React.lazy(() => import('./pages/MergePages'));
+const ImageToPdf = React.lazy(() => import('./pages/ImageToPdf'));
 const Profile = React.lazy(() => import('./pages/Profile'));
+const UniversalConverter = React.lazy(() => import('./pages/UniversalConverter'));
 
 function Layout({ children, user, loading }: { children: React.ReactNode, user: User | null, loading: boolean }) {
   const { t, language, setLanguage } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
-    const [isDarkMode, setIsDarkMode] = useState(() => {
+  const [isQaModalOpen, setIsQaModalOpen] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => {
     const saved = localStorage.getItem('theme');
     if (saved) {
       return saved === 'dark';
@@ -106,6 +115,13 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
           </div>
           
           <div className="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 dark:text-slate-300">
+            <button
+              onClick={() => setIsQaModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
+              title="Automated QA Test Suite & Engine Diagnostics"
+            >
+              <Activity className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> QA Hub
+            </button>
             {user?.role === 'admin' && (
               <Link to="/admin" className="flex items-center gap-1 text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 bg-purple-50 dark:bg-purple-900/30 px-3 py-1.5 rounded-full">
                 <Settings className="h-4 w-4" /> Admin
@@ -178,6 +194,12 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
             PDF AI
           </div>
           <div className="flex flex-wrap justify-center gap-6 text-sm text-slate-500 dark:text-slate-400">
+            <button
+              onClick={() => setIsQaModalOpen(true)}
+              className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
+            >
+              <Activity className="w-4 h-4 text-emerald-500" /> QA Test Hub
+            </button>
             <Link to="/about" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
               <Info className="w-4 h-4" /> About Us
             </Link>
@@ -208,6 +230,12 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
           Feedback
         </span>
       </a>
+
+      {/* QA Diagnostics Modal */}
+      <QADashboardModal
+        isOpen={isQaModalOpen}
+        onClose={() => setIsQaModalOpen(false)}
+      />
     </div>
   );
 }
@@ -231,40 +259,51 @@ export default function App() {
   }, []);
 
   return (
-    <Router basename={import.meta.env.BASE_URL}>
-      <LanguageProvider>
-      <Toaster position="top-right" />
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
-      <TourGuide />
-      <Layout user={user} loading={loading}>
-        <Suspense fallback={<div className="flex h-[50vh] items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" /></div>}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/convert" element={<Convert />} />
-            <Route path="/convert/:type" element={<ConvertTool user={user} />} />
-            <Route path="/compress" element={<Compress user={user} />} />
-            <Route path="/compress-hub" element={<CompressHub />} />
-            <Route path="/compress-tool/:type" element={<CompressTool user={user} />} />
-            <Route path="/merge-hub" element={<MergeHub />} />
-            <Route path="/merge-pdfs" element={<MergePdfs user={user} />} />
-            <Route path="/merge-pages" element={<MergePages user={user} />} />
-            <Route path="/split" element={<SplitHub />} />
-            <Route path="/split-pdf" element={<SplitPdf user={user} />} />
-            <Route path="/split-text" element={<SplitText user={user} />} />
-            <Route path="/chunk" element={<Chunk user={user} />} />
-            <Route path="/edit" element={<Edit user={user} />} />
-            <Route path="/rename" element={<BatchRename />} />
-            <Route path="/watermark" element={<Watermark user={user} />} />
-            <Route path="/admin" element={<Admin user={user} />} />
-            <Route path="/profile" element={<Profile user={user} />} />
-            <Route path="/developer" element={<Developer />} />
-            <Route path="/about" element={<StaticPage title="About Us" content="Welcome to PDF AI. The ultimate tool for processing PDFs quickly, securely, and seamlessly directly in your browser." />} />
-            <Route path="/privacy" element={<StaticPage title="Privacy Policy" content="Your privacy is paramount. Most of our tools run directly in your browser meaning your files never leave your device unless using our AI features. Files uploaded for AI analysis are processed securely and not retained." />} />
-            <Route path="/contact" element={<StaticPage title="Contact Us" content="Need help? Contact our admin at thevloger2024@gmail.com." />} />
-          </Routes>
-        </Suspense>
-      </Layout>
+    <ErrorBoundary>
+      <Router>
+        <LanguageProvider>
+        <ProcessingProvider>
+          <Toaster position="top-right" />
+          <GlobalProgressBar />
+          <IdleWarning />
+          {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+          <TourGuide />
+          <Layout user={user} loading={loading}>
+            <Suspense fallback={<div className="flex h-[50vh] items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-blue-600 dark:text-blue-400" /></div>}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/universal-converter" element={<UniversalConverter user={user} />} />
+                <Route path="/any-converter" element={<UniversalConverter user={user} />} />
+                <Route path="/convert" element={<Convert />} />
+                <Route path="/convert/:type" element={<ConvertTool user={user} />} />
+                <Route path="/compress" element={<Compress user={user} />} />
+                <Route path="/compress-hub" element={<CompressHub />} />
+                <Route path="/compress-tool/:type" element={<CompressTool user={user} />} />
+                <Route path="/merge-hub" element={<MergeHub />} />
+                <Route path="/merge-pdfs" element={<MergePdfs user={user} />} />
+                <Route path="/merge-pages" element={<MergePages user={user} />} />
+                <Route path="/image-to-pdf" element={<ImageToPdf user={user} />} />
+                <Route path="/merge-images" element={<ImageToPdf user={user} />} />
+                <Route path="/split" element={<SplitHub />} />
+                <Route path="/split-pdf" element={<SplitPdf user={user} />} />
+                <Route path="/split-text" element={<SplitText user={user} />} />
+                <Route path="/chunk" element={<ChunkHub />} />
+                <Route path="/chunk-pdf" element={<ChunkPdf user={user} />} />
+                <Route path="/edit" element={<Edit user={user} />} />
+                <Route path="/rename" element={<BatchRename />} />
+                <Route path="/watermark" element={<Watermark user={user} />} />
+                <Route path="/admin" element={<Admin user={user} />} />
+                <Route path="/profile" element={<Profile user={user} />} />
+                <Route path="/developer" element={<Developer />} />
+                <Route path="/about" element={<StaticPage title="About Us" content="Welcome to PDF AI. The ultimate tool for processing PDFs quickly, securely, and seamlessly directly in your browser." />} />
+                <Route path="/privacy" element={<StaticPage title="Privacy Policy" content="Your privacy is paramount. Most of our tools run directly in your browser meaning your files never leave your device unless using our AI features. Files uploaded for AI analysis are processed securely and not retained." />} />
+                <Route path="/contact" element={<StaticPage title="Contact Us" content="Need help? Contact our admin at thevloger2024@gmail.com." />} />
+              </Routes>
+            </Suspense>
+          </Layout>
+        </ProcessingProvider>
       </LanguageProvider>
     </Router>
+    </ErrorBoundary>
   );
 }

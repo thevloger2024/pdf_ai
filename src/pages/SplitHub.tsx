@@ -33,13 +33,37 @@ export default function SplitHub() {
       bg: 'bg-emerald-50 dark:bg-emerald-500/10',
       link: '/split-text?type=excel'
     },
-    {
+        {
       title: 'Split Markdown',
       desc: 'Split markdown files by headers or lines.',
       icon: FileCode2,
       color: 'text-purple-600',
       bg: 'bg-purple-50 dark:bg-purple-500/10',
       link: '/split-text?type=md'
+    },
+    {
+      title: 'Split JSON',
+      desc: 'Split JSON arrays or objects into separate files.',
+      icon: FileCode2,
+      color: 'text-yellow-600',
+      bg: 'bg-yellow-50 dark:bg-yellow-500/10',
+      link: '/split-text?type=json'
+    },
+    {
+      title: 'Split Python',
+      desc: 'Split Python scripts by classes or functions.',
+      icon: FileCode2,
+      color: 'text-blue-500',
+      bg: 'bg-blue-50 dark:bg-blue-500/10',
+      link: '/split-text?type=py'
+    },
+    {
+      title: 'Split JavaScript',
+      desc: 'Split JS files by functions, classes, or lines.',
+      icon: FileCode2,
+      color: 'text-yellow-500',
+      bg: 'bg-yellow-50 dark:bg-yellow-500/10',
+      link: '/split-text?type=js'
     }
   ];
 

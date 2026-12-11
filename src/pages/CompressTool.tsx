@@ -9,8 +9,10 @@ import { User } from '../types';
 import { logActivity, logToolAccess } from '../lib/firebase';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { saveToHistory } from '../lib/storage';
+import { downloadFile } from '../lib/utils';
 import imageCompression from 'browser-image-compression';
 import JSZip from 'jszip';
+import { useProcessing } from '../contexts/ProcessingContext';
 
 const compressors = {
   png: { name: 'PNG', ext: 'png', mime: 'image/png', accept: '.png' },
@@ -42,13 +44,7 @@ export default function CompressTool({ user }: { user: User | null }) {
     },
     onSave: () => {
       if (result) {
-        const a = document.createElement('a');
-        a.href = result.url;
-        a.download = result.name;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        toast.success('Download started successfully!');
+        downloadFile(result.url, result.name);
       } else if (file && !isProcessing) {
         handleCompress();
       }
@@ -61,6 +57,8 @@ export default function CompressTool({ user }: { user: User | null }) {
 
   const toolInfo = compressors[type as keyof typeof compressors];
 
+  const { startProcessing, updateProgress, finishProcessing, resetProcessing } = useProcessing();
+
   const handleResult = async (blob: Blob, name: string, oldSize: number) => {
     setResult({ url: URL.createObjectURL(blob), name, oldSize, newSize: blob.size });
     await saveToHistory(name, blob, `compress_${type}`);
@@ -70,6 +68,14 @@ export default function CompressTool({ user }: { user: User | null }) {
     if (!file) return;
     setIsProcessing(true);
     setResult(null);
+
+    startProcessing({
+      tool: 'compress',
+      title: `Compressing ${toolInfo.name}`,
+      fileName: file.name,
+      status: 'Optimizing file payload...',
+      progress: 5,
+    });
 
     try {
       const baseFilename = file.name;
@@ -83,26 +89,35 @@ export default function CompressTool({ user }: { user: User | null }) {
           useWebWorker: true,
           fileType: toolInfo.mime,
           initialQuality: 0.8,
-          onProgress: (p: number) => setProgress(p)
+          onProgress: (p: number) => {
+            setProgress(p);
+            updateProgress(p, `Compressing image pixels (${Math.round(p)}%)...`);
+          }
         };
         const compressedFile = await imageCompression(file, options);
         await handleResult(compressedFile, baseFilename, file.size);
         
       } else if (type === 'md') {
         setProgress(50);
+        updateProgress(50, 'Analyzing markdown formatting...');
         const text = await file.text();
         setProgress(100);
-        // Minify markdown: remove excessive newlines and trailing spaces
-        const minified = text.replace(/\\n{3,}/g, '\\n\\n').replace(/[ \\t]+$/gm, '');
+        updateProgress(90, 'Minifying whitespace and comments...');
+        // Minify markdown: remove HTML comments, collapse 3+ newlines to 2, trim trailing spaces
+        const minified = text
+          .replace(/<!--[\s\S]*?-->/g, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .replace(/[ \t]+$/gm, '')
+          .trim();
         const blob = new Blob([minified], { type: toolInfo.mime });
         await handleResult(blob, baseFilename, file.size);
         
       } else if (type === 'excel' || type === 'ppt') {
-        // Excel and PPT are ZIP files (OOXML). We can re-compress them using maximum DEFLATE.
+        updateProgress(20, `Unpacking ${toolInfo.name} archive...`);
         const arrayBuffer = await file.arrayBuffer();
         const zip = await JSZip.loadAsync(arrayBuffer);
         
-        // Generate with maximum compression level
+        updateProgress(40, `Re-compressing DEFLATE streams at level 9...`);
         const compressedBlob = await zip.generateAsync({ 
           type: 'blob',
           compression: "DEFLATE",
@@ -111,10 +126,15 @@ export default function CompressTool({ user }: { user: User | null }) {
           }
         }, (metadata) => {
           setProgress(metadata.percent);
+          updateProgress(Math.round(metadata.percent), `Re-compressing stream (${Math.round(metadata.percent)}%)...`);
         });
         
-        await handleResult(compressedBlob, baseFilename, file.size);
+        // Guardrail: if compressed output is larger or equal, use original
+        const finalBlob = compressedBlob.size < file.size ? compressedBlob : file;
+        await handleResult(finalBlob, baseFilename, file.size);
       }
+
+      finishProcessing(`${toolInfo.name} compressed successfully!`);
 
       if (user) {
         logActivity(user.uid, `compress_${type}`);
@@ -122,6 +142,7 @@ export default function CompressTool({ user }: { user: User | null }) {
     } catch (error) {
       console.error(error);
       toast.error(`Failed to compress ${toolInfo.name} file. The file may be corrupted or encrypted.`);
+      resetProcessing();
     } finally {
       setIsProcessing(false);
     }
@@ -247,13 +268,12 @@ export default function CompressTool({ user }: { user: User | null }) {
             <button onClick={() => { setFile(null); setResult(null); }} className="flex-1 px-6 py-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 transition-colors">
               Compress Another
             </button>
-            <a 
-              href={result.url} 
-              download={result.name}
-              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2 text-center"
+            <button 
+              onClick={() => downloadFile(result.url, result.name)}
+              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2 text-center cursor-pointer shadow-sm"
             >
               Download File
-            </a>
+            </button>
           </div>
         </motion.div>
       )}

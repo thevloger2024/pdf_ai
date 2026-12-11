@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import SEO from '../components/SEO';
-import { Combine, Upload, X, ArrowUp, ArrowDown, File as FileIcon, Loader2 } from 'lucide-react';
+import { Combine, Upload, X, ArrowUp, ArrowDown, File as FileIcon, Loader2, Download, Share2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -10,9 +10,13 @@ import { motion, Reorder } from 'motion/react';
 import { toast } from 'react-hot-toast';
 import { saveToHistory } from '../lib/storage';
 import { logActivity } from '../lib/firebase';
+import { downloadFile, sharePdf } from '../lib/utils';
 import { User } from '../types';
-import { ProgressBar } from '../components/ProgressBar';
+import { PDFPreview } from '../components/PDFPreview';
+import { useProcessing } from '../contexts/ProcessingContext';
 
+
+import { PdfThumbnail } from '../components/PdfThumbnail';
 
 function SortableFileItem({ id, file, onRemove }: { id: string, file: File, onRemove: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -20,12 +24,12 @@ function SortableFileItem({ id, file, onRemove }: { id: string, file: File, onRe
 
   return (
     <div ref={setNodeRef} style={style} className={`flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900/50 rounded-xl border ${isDragging ? 'border-purple-500 shadow-md' : 'border-slate-100 dark:border-slate-700/50'} relative`}>
-      <div className="flex items-center gap-3 overflow-hidden">
+      <div className="flex items-center gap-4 overflow-hidden">
         <button {...attributes} {...listeners} className="p-2 -ml-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing">
           <GripVertical className="w-5 h-5" />
         </button>
-        <div className="p-2 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-lg shrink-0">
-          <FileIcon className="w-5 h-5" />
+        <div className="shrink-0 rounded border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+          <PdfThumbnail file={file} width={50} />
         </div>
         <div className="truncate">
           <p className="font-medium text-slate-900 dark:text-slate-100 truncate">{file.name}</p>
@@ -49,38 +53,18 @@ export default function MergePdfs({ user }: { user: User | null }) {
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultName, setResultName] = useState<string>('merged.pdf');
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    return () => {
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-    };
-  }, [resultUrl]);
+  const { startProcessing, updateProgress, finishProcessing, resetProcessing } = useProcessing();
   
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(e.target.files || []);
-    // Reset the input so the same PDF can be selected again after being removed.
-    e.target.value = '';
-    if (!selected.length) return;
-
-    const validFiles = selected.filter(file =>
-      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-    );
-    const rejectedCount = selected.length - validFiles.length;
-    if (rejectedCount > 0) {
-      toast.error(rejectedCount + ' file(s) were skipped because they are not PDFs.');
-    }
-    if (validFiles.length) {
-      setFiles(prev => [
-        ...prev,
-        ...validFiles.map(file => ({
-          id: typeof crypto !== 'undefined' && 'randomUUID' in crypto
-            ? crypto.randomUUID()
-            : Math.random().toString(36).slice(2),
-          file
-        }))
-      ]);
-      toast.success('Added ' + validFiles.length + ' PDF file(s).');
+    if (e.target.files && e.target.files.length > 0) {
+      const newFiles = Array.from(e.target.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+      if (newFiles.length > 0) {
+        setFiles(prev => [...prev, ...newFiles.map(f => ({ id: Math.random().toString(36).substring(7), file: f }))]);
+        toast.success(`Added ${newFiles.length} file(s)`);
+      } else {
+        toast.error('Only PDF files are allowed.');
+      }
     }
   };
 
@@ -114,67 +98,62 @@ export default function MergePdfs({ user }: { user: User | null }) {
     setIsProcessing(true);
     setProgress(0);
     setProgressLabel('Starting merge...');
-    setResultUrl(null);
+    startProcessing({
+      tool: 'merge',
+      title: `Merging ${files.length} PDF Documents`,
+      fileName: files[0]?.file.name,
+      status: 'Initializing PDF builder...',
+      progress: 5,
+    });
 
     try {
       const mergedPdf = await PDFDocument.create();
-      let totalPages = 0;
 
       for (let i = 0; i < files.length; i++) {
         const item = files[i];
-        setProgress((i / files.length) * 90);
-        setProgressLabel('Reading ' + item.file.name + ' (' + (i + 1) + ' of ' + files.length + ')...');
+        const pct = Math.round(((i + 0.1) / files.length) * 90);
+        const statusMsg = `Merging file ${i + 1} of ${files.length}: ${item.file.name}...`;
+        setProgress(pct);
+        setProgressLabel(statusMsg);
+        updateProgress(pct, statusMsg);
 
-        let sourcePdf: PDFDocument;
+        let pdfDoc: PDFDocument;
         try {
-          sourcePdf = await PDFDocument.load(await item.file.arrayBuffer());
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : 'Unsupported PDF structure.';
-          throw new Error('Could not open "' + item.file.name + '". It may be encrypted or damaged. ' + reason);
+          const arrayBuffer = await item.file.arrayBuffer();
+          pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+        } catch (loadErr: any) {
+          throw new Error(`File "${item.file.name}" could not be opened. It may be password-protected or corrupted.`);
         }
 
-        const pageIndices = sourcePdf.getPageIndices();
-        if (pageIndices.length === 0) {
-          throw new Error('"' + item.file.name + '" contains no pages.');
-        }
-
-        const copiedPages = await mergedPdf.copyPages(sourcePdf, pageIndices);
-        copiedPages.forEach(page => mergedPdf.addPage(page));
-        totalPages += copiedPages.length;
-        await new Promise(resolve => setTimeout(resolve, 0));
+        const copiedPages = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
+        copiedPages.forEach((page) => {
+          mergedPdf.addPage(page);
+        });
       }
 
-      if (totalPages === 0) throw new Error('No pages were found in the selected PDFs.');
-
-      setProgress(95);
-      setProgressLabel('Writing merged PDF...');
+      updateProgress(95, 'Compiling combined PDF document...');
       const pdfBytes = await mergedPdf.save({ useObjectStreams: true });
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-      const baseName = files[0].file.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*]/g, '_');
-      const newName = 'merged_' + baseName + '_and_' + (files.length - 1) + '_others.pdf';
       const url = URL.createObjectURL(blob);
-
-      setResultName(newName);
       setResultUrl(url);
-      setProgress(100);
+      
+      const newName = `merged_${files[0].file.name.replace('.pdf', '')}_and_${files.length - 1}_others.pdf`;
+      setResultName(newName);
 
-      try {
-        await saveToHistory(newName, blob, 'merge');
-      } catch (historyError) {
-        console.warn('Merged PDF was created, but local history could not be updated.', historyError);
-        toast('Merged successfully; local history could not be saved.');
-      }
+      await saveToHistory(newName, blob, 'merge');
+      finishProcessing('All PDFs merged successfully!');
 
       if (user) {
-        logActivity(user.uid, 'merge_pdf', { fileCount: files.length, pageCount: totalPages });
+        logActivity(user.uid, 'merge_pdf', { fileCount: files.length });
       }
-      toast.success('Merged ' + files.length + ' PDFs into ' + totalPages + ' pages.');
-    } catch (error) {
+      
+      toast.success('PDFs merged successfully!');
+    } catch (error: any) {
       console.error('Error merging PDFs:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to merge the selected PDFs.');
+      toast.error(error.message || 'Failed to merge PDFs. One of the files might be corrupted or password protected.');
+      resetProcessing();
     } finally {
       setIsProcessing(false);
-      setProgressLabel('');
     }
   };
 
@@ -243,37 +222,42 @@ export default function MergePdfs({ user }: { user: User | null }) {
                   <><Combine className="w-5 h-5" /> Merge PDFs</>
                 )}
               </button>
-              {isProcessing && (
-                <div className="mt-6">
-                  <ProgressBar progress={progress} label={progressLabel || 'Merging PDFs...'} />
-                </div>
-              )}
             </div>
           )}
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800 rounded-3xl p-8 border border-slate-200 dark:border-slate-700 shadow-sm max-w-md mx-auto text-center">
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800 rounded-3xl p-8 border border-slate-200 dark:border-slate-700 shadow-sm max-w-lg mx-auto text-center">
           <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-6">
             <Combine className="w-10 h-10" />
           </div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Merge Complete!</h2>
-          <p className="text-slate-500 dark:text-slate-400 mb-8">Your PDFs have been successfully combined.</p>
+          <p className="text-slate-500 dark:text-slate-400 mb-6">Your PDFs have been successfully combined into a single document.</p>
           
-          <a 
-            href={resultUrl} 
-            download={resultName}
-            className="w-full flex justify-center items-center gap-2 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-colors mb-4"
-          >
-            Download Merged PDF
-          </a>
+          <div className="mb-6 flex justify-center border border-slate-200 dark:border-slate-700 rounded-2xl p-4 bg-slate-50 dark:bg-slate-900/50">
+            <PDFPreview file={resultUrl} />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <button 
+              onClick={() => downloadFile(resultUrl, resultName)}
+              className="flex-1 flex justify-center items-center gap-2 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-sm"
+            >
+              <Download className="w-5 h-5" /> Download PDF
+            </button>
+            <button 
+              onClick={() => sharePdf(resultUrl, resultName)}
+              className="flex-1 flex justify-center items-center gap-2 py-3.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl font-bold transition-colors cursor-pointer"
+            >
+              <Share2 className="w-5 h-5" /> Share
+            </button>
+          </div>
+
           <button 
             onClick={() => {
               setResultUrl(null);
               setFiles([]);
-              setProgress(0);
-              if (fileInputRef.current) fileInputRef.current.value = '';
             }} 
-            className="w-full py-4 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-bold transition-colors"
+            className="w-full py-3 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-600 dark:text-slate-400 rounded-xl font-medium transition-colors"
           >
             Merge More Files
           </button>

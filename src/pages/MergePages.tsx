@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import SEO from '../components/SEO';
-import { Layers, Upload, X, ArrowUp, ArrowDown, File as FileIcon, Loader2 } from 'lucide-react';
+import { Layers, Upload, X, ArrowUp, ArrowDown, File as FileIcon, Loader2, Download, Share2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
 import { motion } from 'motion/react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors, DragEndEvent } from '@dnd-kit/core';
@@ -10,7 +10,10 @@ import { GripVertical } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { saveToHistory } from '../lib/storage';
 import { logActivity } from '../lib/firebase';
+import { downloadFile, sharePdf } from '../lib/utils';
 import { User } from '../types';
+import { PDFPreview } from '../components/PDFPreview';
+import { useProcessing } from '../contexts/ProcessingContext';
 
 interface FileWithPages {
   id: string;
@@ -68,6 +71,7 @@ export default function MergePages({ user }: { user: User | null }) {
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultName, setResultName] = useState<string>('merged_pages.pdf');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { startProcessing, updateProgress, finishProcessing, resetProcessing } = useProcessing();
   
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -98,56 +102,28 @@ export default function MergePages({ user }: { user: User | null }) {
     });
   };
 
-  const parsePageRange = (rangeStr: string, totalPages: number): number[] => {
-    const normalized = rangeStr.trim().toLowerCase();
-    if (normalized === 'all') {
-      return Array.from({ length: totalPages }, (_, index) => index);
+    const parsePageRange = (rangeStr: string, totalPages: number): number[] => {
+    if (!rangeStr || rangeStr.trim().toLowerCase() === 'all') {
+      return Array.from({ length: totalPages }, (_, i) => i);
     }
-    if (!normalized) {
-      throw new Error('Enter a page range or use "all".');
-    }
-
-    const pages: number[] = [];
-    const seen = new Set<number>();
-    const addPage = (pageNumber: number) => {
-      if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > totalPages) {
-        throw new Error('Page ' + pageNumber + ' is outside this PDF. It has ' + totalPages + ' pages.');
-      }
-      const zeroBased = pageNumber - 1;
-      if (!seen.has(zeroBased)) {
-        seen.add(zeroBased);
-        pages.push(zeroBased);
-      }
-    };
-
-    for (const rawToken of normalized.split(',')) {
-      const token = rawToken.trim();
-      if (!token) {
-        throw new Error('The page range contains an empty item. Example: 1, 3-5.');
-      }
-
-      const rangeParts = token.split('-').map(part => part.trim());
-      if (rangeParts.length === 2 && rangeParts.every(part => /^[0-9]+$/.test(part))) {
-        const first = Number(rangeParts[0]);
-        const last = Number(rangeParts[1]);
-        if (first > last) {
-          throw new Error('Reversed ranges are not allowed: ' + token + '. Use the smaller page first.');
+    const pages = new Set<number>();
+    const parts = rangeStr.split(',');
+    for (const part of parts) {
+      if (part.includes('-')) {
+        const [start, end] = part.split('-').map(Number);
+        if (!isNaN(start) && !isNaN(end)) {
+          for (let i = start; i <= end; i++) {
+            if (i > 0 && i <= totalPages) pages.add(i - 1);
+          }
         }
-        if (last > totalPages) {
-          throw new Error('Page ' + last + ' is outside this PDF. It has ' + totalPages + ' pages.');
+      } else {
+        const num = Number(part);
+        if (!isNaN(num) && num > 0 && num <= totalPages) {
+          pages.add(num - 1);
         }
-        for (let page = first; page <= last; page++) addPage(page);
-        continue;
       }
-
-      if (!/^[0-9]+$/.test(token)) {
-        throw new Error('Invalid page range item: "' + token + '". Use numbers and ranges such as 1, 3-5.');
-      }
-      addPage(Number(token));
     }
-
-    if (!pages.length) throw new Error('No valid pages were selected.');
-    return pages;
+    return Array.from(pages).sort((a, b) => a - b);
   };
 
   
@@ -176,24 +152,36 @@ export default function MergePages({ user }: { user: User | null }) {
     setIsProcessing(true);
     setProgress(0);
     setProgressLabel('Starting merge...');
+    startProcessing({
+      tool: 'merge',
+      title: `Merging Pages from ${files.length} PDF(s)`,
+      fileName: files[0]?.file.name,
+      status: 'Extracting page ranges...',
+      progress: 5,
+    });
+
     try {
       const mergedPdf = await PDFDocument.create();
 
       for (let i = 0; i < files.length; i++) {
         const item = files[i];
-        setProgress((i / files.length) * 100);
-        setProgressLabel(`Processing file ${i + 1} of ${files.length}...`);
-        const arrayBuffer = await item.file.arrayBuffer();
-        const pdfDoc = await PDFDocument.load(arrayBuffer);
-        const totalPages = pdfDoc.getPageCount();
-        let pagesToExtract: number[];
-        try {
-          pagesToExtract = parsePageRange(item.pageRange, totalPages);
-        } catch (rangeError) {
-          const detail = rangeError instanceof Error ? rangeError.message : 'Invalid page range.';
-          throw new Error(item.file.name + ': ' + detail);
-        }
+        const pct = Math.round(((i + 0.1) / files.length) * 90);
+        const statusMsg = `Extracting pages from file ${i + 1} of ${files.length}...`;
+        setProgress(pct);
+        setProgressLabel(statusMsg);
+        updateProgress(pct, statusMsg);
 
+        let pdfDoc: PDFDocument;
+        try {
+          const arrayBuffer = await item.file.arrayBuffer();
+          pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+        } catch (loadErr) {
+          throw new Error(`File "${item.file.name}" could not be opened. It may be password-protected or corrupted.`);
+        }
+        
+        const totalPages = pdfDoc.getPageCount();
+        const pagesToExtract = parsePageRange(item.pageRange, totalPages);
+        
         if (pagesToExtract.length > 0) {
           const copiedPages = await mergedPdf.copyPages(pdfDoc, pagesToExtract);
           copiedPages.forEach((page) => {
@@ -206,9 +194,11 @@ export default function MergePages({ user }: { user: User | null }) {
       if (finalPageCount === 0) {
         toast.error('No pages were selected to merge. Please check your page ranges.');
         setIsProcessing(false);
+        resetProcessing();
         return;
       }
 
+      updateProgress(95, 'Assembling final merged document...');
       const pdfBytes = await mergedPdf.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
@@ -218,6 +208,8 @@ export default function MergePages({ user }: { user: User | null }) {
       setResultName(newName);
 
       await saveToHistory(newName, blob, 'merge');
+      finishProcessing('Pages merged successfully!');
+
       if (user) {
         logActivity(user.uid, 'merge_pages', { fileCount: files.length, totalPages: finalPageCount });
       }
@@ -225,7 +217,8 @@ export default function MergePages({ user }: { user: User | null }) {
       toast.success('Pages merged successfully!');
     } catch (error) {
       console.error('Error merging pages:', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to merge pages. Please check the selected PDFs.');
+      toast.error('Failed to merge pages. Please check if ranges are valid.');
+      resetProcessing();
     } finally {
       setIsProcessing(false);
     }
@@ -306,26 +299,38 @@ export default function MergePages({ user }: { user: User | null }) {
           )}
         </div>
       ) : (
-        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800 rounded-3xl p-8 border border-slate-200 dark:border-slate-700 shadow-sm max-w-md mx-auto text-center">
+        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800 rounded-3xl p-8 border border-slate-200 dark:border-slate-700 shadow-sm max-w-lg mx-auto text-center">
           <div className="w-20 h-20 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-6">
             <Layers className="w-10 h-10" />
           </div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100 mb-2">Merge Complete!</h2>
-          <p className="text-slate-500 dark:text-slate-400 mb-8">Your selected pages have been successfully combined.</p>
+          <p className="text-slate-500 dark:text-slate-400 mb-6">Your selected pages have been successfully combined into a single PDF.</p>
           
-          <a 
-            href={resultUrl} 
-            download={resultName}
-            className="w-full flex justify-center items-center gap-2 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition-colors mb-4"
-          >
-            Download PDF
-          </a>
+          <div className="mb-6 flex justify-center border border-slate-200 dark:border-slate-700 rounded-2xl p-4 bg-slate-50 dark:bg-slate-900/50">
+            <PDFPreview file={resultUrl} />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <button 
+              onClick={() => downloadFile(resultUrl, resultName)}
+              className="flex-1 flex justify-center items-center gap-2 py-3.5 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-sm"
+            >
+              <Download className="w-5 h-5" /> Download PDF
+            </button>
+            <button 
+              onClick={() => sharePdf(resultUrl, resultName)}
+              className="flex-1 flex justify-center items-center gap-2 py-3.5 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 rounded-xl font-bold transition-colors cursor-pointer"
+            >
+              <Share2 className="w-5 h-5" /> Share
+            </button>
+          </div>
+
           <button 
             onClick={() => {
               setResultUrl(null);
               setFiles([]);
             }} 
-            className="w-full py-4 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-bold transition-colors"
+            className="w-full py-3 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 dark:hover:bg-slate-900 text-slate-600 dark:text-slate-400 rounded-xl font-medium transition-colors"
           >
             Merge More Pages
           </button>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { User } from '../types';
-import { db } from '../lib/firebase';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { collection, query, where, orderBy, limit, getDocs, Timestamp, writeBatch, doc } from 'firebase/firestore';
 import { UserCircle, Calendar, Activity, Clock, FileText, Download, Upload, Shield, LogOut, Trash2, Loader2 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
@@ -35,6 +35,9 @@ export default function Profile({ user }: { user: User | null }) {
     } catch (error) {
       console.error('Error clearing history:', error);
       toast.error('Failed to clear history');
+      try {
+        handleFirestoreError(error, OperationType.DELETE, 'activity_logs');
+      } catch {}
     } finally {
       setIsClearing(false);
       setConfirmClear(false);
@@ -66,6 +69,9 @@ export default function Profile({ user }: { user: User | null }) {
         setLogs(fetchedLogs.slice(0, 30));
       } catch (error) {
         console.error("Error fetching logs:", error);
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'activity_logs');
+        } catch {}
       } finally {
         setLoading(false);
       }

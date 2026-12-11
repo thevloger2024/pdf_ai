@@ -10,13 +10,15 @@ import { FileUploader } from '../components/FileUploader';
 import { ProgressBar } from '../components/ProgressBar';
 import { PDFPreview } from '../components/PDFPreview';
 import { PDFDocument } from 'pdf-lib';
-import { Download, Loader2, Check, Share2, FileArchive } from 'lucide-react';
-import JSZip from 'jszip';
+import { Download, Loader2, Check, Share2 } from 'lucide-react';
 import { User } from '../types';
 import { logActivity, logToolAccess } from '../lib/firebase';
-import { sharePdf } from '../lib/utils';
+import { sharePdf, downloadFile } from '../lib/utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { saveToHistory } from '../lib/storage';
+import { useProcessing } from '../contexts/ProcessingContext';
+import JSZip from 'jszip';
+import { Archive, SplitSquareHorizontal } from 'lucide-react';
 
 
 function SortableGridItem({ id, page, isSelected, onClick, onMouseEnter }: { id: string, page: number, isSelected: boolean, onClick: () => void, onMouseEnter: () => void }) {
@@ -64,15 +66,7 @@ export default function SplitPdf({ user }: { user: User | null }) {
   const [progress, setProgress] = useState(0);
   const [progressLabel, setProgressLabel] = useState('');
   const [resultUrl, setResultUrl] = useState<string | null>(null);
-  const [resultName, setResultName] = useState<string>('split.pdf');
-  const [resultIsZip, setResultIsZip] = useState(false);
-  const [outputMode, setOutputMode] = useState<'single' | 'individual'>('single');
-
-  useEffect(() => {
-    return () => {
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-    };
-  }, [resultUrl]);
+  const { startProcessing, updateProgress, finishProcessing, resetProcessing } = useProcessing();
 
   useKeyboardShortcuts({
     onEscape: () => {
@@ -83,13 +77,7 @@ export default function SplitPdf({ user }: { user: User | null }) {
     },
     onSave: () => {
       if (resultUrl && file) {
-        const a = document.createElement('a');
-        a.href = resultUrl;
-        a.download = resultName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        toast.success('Download started successfully!');
+        downloadFile(resultUrl, `split_${file.name}`);
       } else if (file && !isProcessing && selectedPages.length > 0) {
         handleExtract();
       }
@@ -97,22 +85,17 @@ export default function SplitPdf({ user }: { user: User | null }) {
   });
 
   const loadPdf = async (selectedFile: File) => {
+    setFile(selectedFile);
     try {
-      const pdfDoc = await PDFDocument.load(await selectedFile.arrayBuffer());
+      const arrayBuffer = await selectedFile.arrayBuffer();
+      const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
       const count = pdfDoc.getPageCount();
-      if (count < 1) throw new Error('The PDF contains no pages.');
-      setFile(selectedFile);
       setPageCount(count);
-      setPagesOrder(Array.from({ length: count }, (_, index) => String(index + 1)));
-      setSelectedPages([]);
-      setPreviewPage(1);
-      setResultUrl(null);
-      setResultIsZip(false);
-    } catch (error) {
-      console.error(error);
+      setPagesOrder(Array.from({length: count}, (_, i) => String(i + 1)));
+    } catch (e) {
+      console.error(e);
+      toast.error("Invalid or password-protected PDF file");
       setFile(null);
-      setPageCount(0);
-      toast.error('Could not open this PDF. It may be encrypted, damaged, or unsupported.');
     }
   };
 
@@ -140,101 +123,102 @@ export default function SplitPdf({ user }: { user: User | null }) {
   };
 
   const handleExtract = async () => {
-    if (!file || selectedPages.length === 0) {
-      toast.error('Select at least one page to extract.');
-      return;
-    }
-
+    if (!file || selectedPages.length === 0) return;
     setIsProcessing(true);
     setProgress(0);
-    setProgressLabel('Reading source PDF...');
-    setResultUrl(null);
+    setProgressLabel('Extracting pages...');
+    startProcessing({
+      tool: 'split',
+      title: `Extracting ${selectedPages.length} Page(s)`,
+      fileName: file.name,
+      status: 'Extracting pages...',
+      progress: 10,
+    });
 
     try {
-      const pdfDoc = await PDFDocument.load(await file.arrayBuffer());
-      const totalPages = pdfDoc.getPageCount();
-      const selectedInRequestedOrder = pagesOrder
-        .map(Number)
-        .filter(pageNumber => selectedPages.includes(pageNumber));
-
-      if (!selectedInRequestedOrder.length) {
-        throw new Error('No valid pages are selected.');
-      }
-      if (selectedInRequestedOrder.some(pageNumber => pageNumber < 1 || pageNumber > totalPages)) {
-        throw new Error('The selection includes a page outside the PDF.');
-      }
-
-      const baseName = file.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*]/g, '_') || 'document';
-      let outputBlob: Blob;
-      let outputFileName: string;
-
-      if (outputMode === 'single') {
-        const newPdf = await PDFDocument.create();
-        const copiedPages = await newPdf.copyPages(
-          pdfDoc,
-          selectedInRequestedOrder.map(pageNumber => pageNumber - 1)
-        );
-        copiedPages.forEach(page => newPdf.addPage(page));
-        setProgress(80);
-        setProgressLabel('Saving selected pages...');
-        outputBlob = new Blob([await newPdf.save({ useObjectStreams: true })], { type: 'application/pdf' });
-        outputFileName = 'split_' + baseName + '.pdf';
-      } else {
-        const zip = new JSZip();
-        for (let index = 0; index < selectedInRequestedOrder.length; index++) {
-          const pageNumber = selectedInRequestedOrder[index];
-          setProgress((index / selectedInRequestedOrder.length) * 75);
-          setProgressLabel('Creating separate PDF ' + (index + 1) + ' of ' + selectedInRequestedOrder.length + '...');
-
-          const onePagePdf = await PDFDocument.create();
-          const copiedPages = await onePagePdf.copyPages(pdfDoc, [pageNumber - 1]);
-          copiedPages.forEach(page => onePagePdf.addPage(page));
-          const onePageBytes = await onePagePdf.save({ useObjectStreams: true });
-          zip.file(baseName + '_page_' + pageNumber + '.pdf', new Blob([onePageBytes], { type: 'application/pdf' }));
-          await new Promise(resolve => setTimeout(resolve, 0));
-        }
-
-        setProgress(85);
-        setProgressLabel('Building ZIP archive...');
-        const zipBlob = await zip.generateAsync(
-          { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
-          metadata => setProgress(85 + metadata.percent * 0.15)
-        );
-        outputBlob = zipBlob;
-        outputFileName = 'split_' + baseName + '_pages.zip';
-      }
-
-      const nextUrl = URL.createObjectURL(outputBlob);
-      setResultName(outputFileName);
-      setResultIsZip(outputMode === 'individual');
-      setResultUrl(nextUrl);
-      setProgress(100);
-
-      try {
-        await saveToHistory(outputFileName, outputBlob, outputMode === 'individual' ? 'split_zip' : 'split');
-      } catch (historyError) {
-        console.warn('Split output created, but local history could not be updated.', historyError);
-        toast('Output is ready; local history could not be saved.');
-      }
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await PDFDocument.load(arrayBuffer);
+      setProgress(30);
+      updateProgress(30, 'Reading PDF structure...');
+      const newPdf = await PDFDocument.create();
+      
+      const orderedSelectedPages = pagesOrder.map(Number).filter(p => selectedPages.includes(p));
+      setProgress(60);
+      updateProgress(60, `Extracting ${orderedSelectedPages.length} selected pages...`);
+      const copiedPages = await newPdf.copyPages(pdfDoc, orderedSelectedPages.map(p => p - 1));
+      copiedPages.forEach(page => newPdf.addPage(page));
+      
+      setProgress(90);
+      setProgressLabel('Saving PDF...');
+      updateProgress(90, 'Writing output PDF document...');
+      const pdfBytes = await newPdf.save();
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      setResultUrl(URL.createObjectURL(blob));
+      
+      await saveToHistory(`split_${file.name}`, blob, 'split');
+      finishProcessing('Pages extracted successfully!');
 
       if (user) {
-        logActivity(user.uid, 'split_pdf', {
-          pages: selectedInRequestedOrder.length,
-          outputMode,
-          totalPages
-        });
+        logActivity(user.uid, 'split_pdf', { pages: selectedPages.length });
       }
-      toast.success(
-        outputMode === 'individual'
-          ? 'Created ' + selectedInRequestedOrder.length + ' separate PDFs in a ZIP archive.'
-          : 'Created a PDF with ' + selectedInRequestedOrder.length + ' selected pages.'
-      );
     } catch (error) {
       console.error(error);
-      toast.error(error instanceof Error ? error.message : 'Failed to extract the selected pages.');
+      toast.error("Failed to split PDF");
+      resetProcessing();
     } finally {
       setIsProcessing(false);
-      setProgressLabel('');
+    }
+  };
+
+  const handleSplitAll = async () => {
+    if (!file || pageCount === 0) return;
+    setIsProcessing(true);
+    setProgress(0);
+    startProcessing({
+      tool: 'split',
+      title: `Splitting all ${pageCount} pages into ZIP`,
+      fileName: file.name,
+      status: 'Extracting individual pages...',
+      progress: 5,
+    });
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+      const zip = new JSZip();
+      const baseName = file.name.replace(/\.pdf$/i, '');
+
+      for (let i = 0; i < pageCount; i++) {
+        const pct = Math.round(((i + 1) / pageCount) * 85);
+        updateProgress(pct, `Splitting page ${i + 1} of ${pageCount}...`);
+
+        const singleDoc = await PDFDocument.create();
+        const [copiedPage] = await singleDoc.copyPages(pdfDoc, [i]);
+        singleDoc.addPage(copiedPage);
+
+        const pageBytes = await singleDoc.save();
+        zip.file(`${baseName}_page_${i + 1}.pdf`, pageBytes);
+        await new Promise(r => setTimeout(r, 6)); // UI tick
+      }
+
+      updateProgress(92, 'Generating ZIP archive...');
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      setResultUrl(url);
+
+      await saveToHistory(`${baseName}_all_pages.zip`, zipBlob, 'split');
+      finishProcessing('All pages successfully split and zipped!');
+
+      if (user) {
+        logActivity(user.uid, 'split_all_pages', { pages: pageCount });
+      }
+      toast.success('All pages extracted into ZIP successfully!');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to split all pages. Ensure PDF is not password-protected.');
+      resetProcessing();
+    } finally {
+      setIsProcessing(false);
     }
   };
 
@@ -243,7 +227,7 @@ export default function SplitPdf({ user }: { user: User | null }) {
       <SEO title="Split PDF" description="Extract pages from your PDF or save each page as a separate PDF document." />
       <div className="text-center mb-12">
         <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-slate-200 mb-4">Split PDF</h1>
-        <p className="text-slate-600 dark:text-slate-400">Select the pages you want to extract into a new PDF.</p>
+        <p className="text-slate-600 dark:text-slate-400">Select specific pages to extract, or split all pages into individual PDFs.</p>
       </div>
 
       {!file ? (
@@ -259,8 +243,8 @@ export default function SplitPdf({ user }: { user: User | null }) {
               <p className="text-sm text-slate-500 dark:text-slate-400">{pageCount} pages total</p>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setSelectedPages(pagesOrder.map(Number))} className="px-4 py-2 text-sm font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 rounded-lg transition-colors">Select All</button>
-              <button onClick={() => setSelectedPages([])} className="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 rounded-lg transition-colors">Clear</button>
+              <button onClick={() => setSelectedPages(pagesOrder.map(Number))} className="px-4 py-2 text-sm font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer">Select All</button>
+              <button onClick={() => setSelectedPages([])} className="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/50 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer">Clear</button>
             </div>
           </div>
 
@@ -284,79 +268,53 @@ export default function SplitPdf({ user }: { user: User | null }) {
               </div>
             </SortableContext>
           </DndContext>
-          <div className="mb-8 rounded-2xl border border-slate-200 dark:border-slate-700 p-5">
-            <h3 className="font-semibold text-slate-800 dark:text-slate-200 mb-3">Output format</h3>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <label className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer ${outputMode === 'single' ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
-                <input type="radio" name="split-output-mode" checked={outputMode === 'single'} onChange={() => setOutputMode('single')} className="mt-1" />
-                <span>
-                  <strong className="block text-slate-800 dark:text-slate-200">One combined PDF</strong>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">Keep selected pages in the chosen order.</span>
-                </span>
-              </label>
-              <label className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer ${outputMode === 'individual' ? 'border-blue-500 bg-blue-50 dark:bg-blue-500/10' : 'border-slate-200 dark:border-slate-700'}`}>
-                <input type="radio" name="split-output-mode" checked={outputMode === 'individual'} onChange={() => setOutputMode('individual')} className="mt-1" />
-                <span>
-                  <strong className="block text-slate-800 dark:text-slate-200">Separate PDF per page</strong>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">Download each selected page inside one ZIP file.</span>
-                </span>
-              </label>
-            </div>
-          </div>
-          <div className="flex justify-between items-center pt-6 border-t border-slate-100 dark:border-slate-800">
-            <button onClick={() => setFile(null)} className="px-6 py-3 text-slate-600 dark:text-slate-400 hover:bg-slate-50 rounded-xl font-medium transition-colors">
+          <div className="flex flex-col sm:flex-row justify-between items-center pt-6 border-t border-slate-100 dark:border-slate-800 gap-4">
+            <button onClick={() => setFile(null)} className="px-6 py-3 text-slate-600 dark:text-slate-400 hover:bg-slate-50 rounded-xl font-medium transition-colors cursor-pointer w-full sm:w-auto">
               Cancel
             </button>
-            <button 
-              onClick={handleExtract}
-              disabled={selectedPages.length === 0 || isProcessing}
-              className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-              {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Extract Pages'}
-            </button>
-          {isProcessing && (
-            <div className="mt-6">
-              <ProgressBar progress={progress} label={progressLabel || 'Extracting pages...'} />
+            <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+              <button
+                onClick={handleSplitAll}
+                disabled={isProcessing}
+                className="px-6 py-3 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 bg-blue-50/50 dark:bg-blue-950/30 hover:bg-blue-100 rounded-xl font-medium transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <Archive className="w-4 h-4" />
+                Split All to ZIP
+              </button>
+              <button 
+                onClick={handleExtract}
+                disabled={selectedPages.length === 0 || isProcessing}
+                className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+              >
+                {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : `Extract ${selectedPages.length > 0 ? `(${selectedPages.length})` : ''} Pages`}
+              </button>
             </div>
-          )}
           </div>
         </div>
       ) : (
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800/90 rounded-3xl p-8 border border-slate-200 dark:border-slate-700/50 shadow-sm text-center max-w-md mx-auto">
-          {!resultIsZip ? (
-            <div className="mb-6 w-full max-w-sm mx-auto flex justify-center">
-              <PDFPreview file={resultUrl} />
-            </div>
-          ) : (
-            <div className="mb-6 w-full max-w-sm mx-auto p-8 bg-blue-50 dark:bg-blue-500/10 rounded-2xl text-center">
-              <FileArchive className="w-12 h-12 text-blue-600 dark:text-blue-400 mx-auto mb-3" />
-              <p className="font-semibold text-slate-800 dark:text-slate-200">ZIP archive ready</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{selectedPages.length} individual PDF files</p>
-            </div>
-          )}
+          <div className="mb-6 w-full max-w-sm mx-auto flex justify-center">
+            <PDFPreview file={resultUrl} />
+          </div>
           <div className="w-16 h-16 bg-emerald-100 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-4">
             <Check className="w-8 h-8" />
           </div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-200 mb-2">Extraction Complete!</h2>
-          <p className="text-slate-500 dark:text-slate-400 mb-8">{resultIsZip ? 'Created ' + selectedPages.length + ' separate PDF files.' : 'Created a new PDF with ' + selectedPages.length + ' pages.'}</p>
+          <p className="text-slate-500 dark:text-slate-400 mb-8">Created a new PDF with {selectedPages.length} pages.</p>
 
           <div className="flex flex-col sm:flex-row gap-4">
-            <button onClick={() => { setFile(null); setResultUrl(null); setSelectedPages([]); setPagesOrder([]); setPageCount(0); setResultIsZip(false); }} className="flex-1 px-6 py-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 transition-colors">
+            <button onClick={() => { setFile(null); setResultUrl(null); setSelectedPages([]); }} className="flex-1 px-6 py-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 transition-colors">
               Split Another
             </button>
-            {!resultIsZip && (
-              <button onClick={() => sharePdf(resultUrl, resultName)} className="flex-1 px-6 py-3 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 text-blue-700 dark:text-blue-400 rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
-                <Share2 className="w-5 h-5" /> Share
-              </button>
-            )}
-            <a
-              href={resultUrl}
-              onClick={() => toast.success('Download started successfully!')}
-              download={resultName}
-              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2"
+            <button onClick={() => sharePdf(resultUrl, `split_${file.name}`)} className="flex-1 px-6 py-3 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 text-blue-700 dark:text-blue-400 rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
+              <Share2 className="w-5 h-5" /> Share
+            </button>
+            <button 
+              onClick={() => downloadFile(resultUrl, `split_${file.name}`)}
+              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2 cursor-pointer shadow-sm"
             >
-              <Download className="w-5 h-5" /> Download {resultIsZip ? 'ZIP' : 'PDF'}
-            </a>
+              <Download className="w-5 h-5" /> Download
+            </button>
           </div>
         </motion.div>
       )}

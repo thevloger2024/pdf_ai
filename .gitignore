@@ -1,7 +1,12 @@
 node_modules/
 build/
 dist/
+dev-dist/
 coverage/
+temp_conversions/
+.aistudio/
+debug.keystore
+DRAFT_firestore.rules
 .DS_Store
 *.log
 .env*

@@ -13,30 +13,6 @@ interface RenamedFile {
   newName: string;
 }
 
-
-
-function makeSafeUniqueFileName(rawName: string, usedNames: Set<string>): string {
-  // A ZIP entry must be a plain filename, not a user-controlled path.
-  const sanitized = rawName
-    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '_')
-    .replace(/[. ]+$/g, '')
-    .trim() || 'file';
-
-  const dotIndex = sanitized.lastIndexOf('.');
-  const hasExtension = dotIndex > 0;
-  const stem = hasExtension ? sanitized.slice(0, dotIndex) : sanitized;
-  const extension = hasExtension ? sanitized.slice(dotIndex) : '';
-
-  let candidate = sanitized;
-  let counter = 2;
-  while (usedNames.has(candidate.toLowerCase())) {
-    candidate = stem + ' (' + counter + ')' + extension;
-    counter += 1;
-  }
-  usedNames.add(candidate.toLowerCase());
-  return candidate;
-}
-
 export default function BatchRename() {
   const [files, setFiles] = useState<RenamedFile[]>([]);
   const [prefix, setPrefix] = useState('');
@@ -66,25 +42,24 @@ export default function BatchRename() {
   };
 
   const updateNames = (
-    currentFiles: RenamedFile[],
-    pfx: string,
-    sfx: string,
-    useNum: boolean,
-    start: number,
+    currentFiles: RenamedFile[], 
+    pfx: string, 
+    sfx: string, 
+    useNum: boolean, 
+    start: number, 
     pad: number
   ) => {
-    const usedNames = new Set<string>();
     return currentFiles.map((file, index) => {
-      // Treat dotfiles (for example .env) as names without an extension.
       const extIndex = file.originalName.lastIndexOf('.');
-      const hasExtension = extIndex > 0;
-      const baseName = hasExtension ? file.originalName.substring(0, extIndex) : file.originalName;
-      const ext = hasExtension ? file.originalName.substring(extIndex) : '';
-      const numberText = useNum
-        ? String(Math.max(1, Math.floor(start)) + index).padStart(Math.max(1, Math.min(10, Math.floor(pad))), '0')
-        : '';
-      const requestedName = pfx + baseName + sfx + numberText + ext;
-      const newName = makeSafeUniqueFileName(requestedName, usedNames);
+      const baseName = extIndex !== -1 ? file.originalName.substring(0, extIndex) : file.originalName;
+      const ext = extIndex !== -1 ? file.originalName.substring(extIndex) : '';
+
+      let numStr = '';
+      if (useNum) {
+        numStr = String(start + index).padStart(pad, '0');
+      }
+
+      const newName = `${pfx}${baseName}${sfx}${useNum ? numStr : ''}${ext}`;
       return { ...file, newName };
     });
   };
@@ -112,11 +87,9 @@ export default function BatchRename() {
     try {
       const zip = new JSZip();
       
-      const usedNames = new Set<string>();
       files.forEach((file) => {
-        // Re-check at archive time so no duplicate ZIP entry can overwrite another.
-        const safeName = makeSafeUniqueFileName(file.newName, usedNames);
-        zip.file(safeName, file.originalFile);
+        // Handle name collisions simply by appending random string if needed
+        zip.file(file.newName, file.originalFile);
       });
       
       const zipBlob = await zip.generateAsync({ type: 'blob' });

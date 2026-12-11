@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import SEO from '../components/SEO';
-import { Combine, Layers, FilePlus, ArrowRight } from 'lucide-react';
+import { Combine, Layers, FilePlus, ArrowRight, Image as ImageIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 
 const mergeTools = [
+  { id: 'image-to-pdf', name: 'Image to PDF Merger', desc: 'Combine multiple JPG, PNG, and WebP images into a single customized PDF.', icon: ImageIcon, color: 'text-amber-600', bg: 'bg-amber-50', link: '/image-to-pdf' },
   { id: 'merge-pdfs', name: 'Merge Multiple PDFs', desc: 'Combine multiple PDF files into a single, unified document.', icon: Combine, color: 'text-purple-600', bg: 'bg-purple-50', link: '/merge-pdfs' },
   { id: 'merge-pages', name: 'Merge Pages to PDF', desc: 'Select specific pages from different files to merge into one PDF.', icon: Layers, color: 'text-pink-600', bg: 'bg-pink-50', link: '/merge-pages' },
 ];
@@ -11,7 +12,7 @@ const mergeTools = [
 export default function MergeHub() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-20">
-      <SEO title="Merge PDF Tools" description="Combine multiple PDFs or specific pages into a single document seamlessly." />
+      <SEO title="Merge PDF Tools" description="Combine multiple PDFs, images, or specific pages into a single document seamlessly." />
       
       <div className="text-center max-w-3xl mx-auto mb-16">
         <motion.div 
@@ -36,11 +37,11 @@ export default function MergeHub() {
           transition={{ delay: 0.1 }}
           className="text-lg text-slate-600 dark:text-slate-400 leading-relaxed"
         >
-          Choose how you want to combine your documents. Merge entire files together or extract specific pages.
+          Choose how you want to combine your documents. Merge images to PDF, combine entire PDF files together, or extract specific pages.
         </motion.p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
         {mergeTools.map((tool, i) => {
           const Icon = tool.icon;
           return (

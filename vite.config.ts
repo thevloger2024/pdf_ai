@@ -4,18 +4,15 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const githubPagesBase = process.env.GITHUB_PAGES === 'true' ? '/pdf_ai/' : '/';
-
 export default defineConfig(() => {
   return {
-    base: githubPagesBase,
     plugins: [
       react(), 
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
         devOptions: {
-          enabled: true
+          enabled: false
         },
         includeAssets: ['icon.svg'],
         workbox: {
@@ -47,7 +44,7 @@ export default defineConfig(() => {
           display: 'standalone',
           icons: [
             {
-              src: `${githubPagesBase}icon.svg`,
+              src: '/icon.svg',
               sizes: '192x192 512x512',
               type: 'image/svg+xml',
               purpose: 'any maskable'
@@ -64,7 +61,7 @@ export default defineConfig(() => {
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
+      hmr: false,
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },

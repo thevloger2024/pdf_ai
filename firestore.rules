@@ -1,38 +1,148 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity & validation primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isAdmin() {
-      return request.auth != null && request.auth.token.email == 'thevloger2024@gmail.com';
+      return isVerifiedUser() && request.auth.token.email == 'thevloger2024@gmail.com';
     }
 
     function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity validators (anti-update-gap blueprints)
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'lastLogin'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'lastLogin'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.email is string && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.role is string && (data.role == 'user' || (data.role == 'admin' && isAdmin()))
+        && data.lastLogin == request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['userId', 'action', 'timestamp'])
+        && data.keys().hasOnly(['userId', 'action', 'details', 'timestamp'])
+        && data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && (!('details' in data) || (data.details is map && data.details.keys().size() <= 10))
+        && data.timestamp == request.time;
+    }
+
+    function isValidToolUsageStats(data) {
+      return data.keys().hasOnly(['pdf', 'compress', 'merge', 'split', 'chunk', 'edit', 'watermark', 'convert'])
+        && (!('pdf' in data) || (data.pdf is int && data.pdf >= 0))
+        && (!('compress' in data) || (data.compress is int && data.compress >= 0))
+        && (!('merge' in data) || (data.merge is int && data.merge >= 0))
+        && (!('split' in data) || (data.split is int && data.split >= 0))
+        && (!('chunk' in data) || (data.chunk is int && data.chunk >= 0))
+        && (!('edit' in data) || (data.edit is int && data.edit >= 0))
+        && (!('watermark' in data) || (data.watermark is int && data.watermark >= 0))
+        && (!('convert' in data) || (data.convert is int && data.convert >= 0));
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasOnly(['name', 'role', 'bio', 'imageUrl', 'skills', 'socialLinks'])
+        && (!('name' in data) || (data.name is string && data.name.size() <= 120))
+        && (!('role' in data) || (data.role is string && data.role.size() <= 160))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 3000))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 200000))
+        && (!('skills' in data) || (data.skills is list && data.skills.size() <= 25 && (data.skills.size() == 0 || data.skills[0] is string)))
+        && (!('socialLinks' in data) || (data.socialLinks is map && data.socialLinks.keys().size() <= 10));
+    }
+
+    // Collection: /users/{userId} (PII strictly restricted to owner or verified admin)
     match /users/{userId} {
-      allow read, write: if isOwner(userId) || isAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming(), userId);
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLogin', 'email'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
     }
 
+    // Collection: /activity_logs/{logId}
     match /activity_logs/{logId} {
-      allow read, update, delete: if isAdmin() || (request.auth != null && resource.data.userId == request.auth.uid);
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow list: if isAdmin() || (request.auth != null && resource.data.userId == request.auth.uid);
+      allow get: if isValidId(logId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming());
+      allow update: if false;
+      allow delete: if isValidId(logId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
     }
 
+    // Collection: /stats/{statId}
     match /stats/{statId} {
-      allow read: if isAdmin();
-      allow write, create, update: if true;
+      allow get, list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(statId)
+        && statId == 'toolUsage'
+        && isValidToolUsageStats(incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(statId)
+        && statId == 'toolUsage'
+        && isValidToolUsageStats(incoming())
+        && (
+          isAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['pdf', 'compress', 'merge', 'split', 'chunk', 'edit', 'watermark', 'convert'])
+        );
+      allow delete: if isValidId(statId) && isAdmin();
     }
 
-    match /site_settings/{document=**} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-    
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    // Collection: /site_settings/{settingId}
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidSiteSettings(incoming());
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidSiteSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'bio', 'imageUrl', 'skills', 'socialLinks']);
+      allow delete: if isValidId(settingId) && isAdmin();
     }
   }
 }

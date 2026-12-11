@@ -9,11 +9,15 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 
 export function FileUploader({ 
   onFileSelect, 
+  onFilesSelect,
+  multiple = false,
   accept = ".pdf",
   title = "Choose file",
   subtitle = "or drop files here"
 }: { 
-  onFileSelect: (file: File) => void, 
+  onFileSelect?: (file: File) => void, 
+  onFilesSelect?: (files: File[]) => void,
+  multiple?: boolean,
   accept?: string,
   title?: string,
   subtitle?: string
@@ -66,19 +70,23 @@ export function FileUploader({
       setIsDragging(false);
       
       if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-        const file = e.dataTransfer.files[0];
-        const ext = file.name.split('.').pop()?.toLowerCase();
-        
-        // High-level improvement: robust checking for file extensions and mime types, ensuring no valid file is rejected
-        const isAccepted = 
-          !accept || accept === '*' ||
-          (file.type && accept.includes(file.type)) || 
-          (ext && accept.includes('.' + ext)) ||
-          (accept.includes('.pdf') && ext === 'pdf');
-        
-        if (isAccepted) {
-          toast.success(`File uploaded successfully: ${file.name}`);
-          onFileSelect(file);
+        const rawFiles = Array.from(e.dataTransfer.files);
+        const validFiles = rawFiles.filter(file => {
+          const ext = file.name.split('.').pop()?.toLowerCase();
+          return !accept || accept === '*' ||
+            (file.type && accept.includes(file.type)) || 
+            (ext && accept.includes('.' + ext)) ||
+            (accept.includes('.pdf') && ext === 'pdf');
+        });
+
+        if (validFiles.length > 0) {
+          if (onFilesSelect) {
+            toast.success(`${validFiles.length} file(s) selected`);
+            onFilesSelect(validFiles);
+          } else if (onFileSelect) {
+            toast.success(`File uploaded successfully: ${validFiles[0].name}`);
+            onFileSelect(validFiles[0]);
+          }
         } else {
           toast.error(`Invalid file type. Accepted formats: ${accept}`);
         }
@@ -96,7 +104,7 @@ export function FileUploader({
       window.removeEventListener('dragleave', handleWindowDragLeave);
       window.removeEventListener('drop', handleWindowDrop);
     };
-  }, [accept, onFileSelect]);
+  }, [accept, onFileSelect, onFilesSelect, multiple]);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -110,47 +118,29 @@ export function FileUploader({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    // Already handled by window drop event since it bubbles/captures, but kept for isolated use cases
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      const file = e.target.files[0];
-      toast.success(`File uploaded successfully: ${file.name}`);
-      onFileSelect(file);
+      const files = Array.from(e.target.files);
+      if (onFilesSelect) {
+        toast.success(`${files.length} file(s) selected`);
+        onFilesSelect(files);
+      } else if (onFileSelect) {
+        toast.success(`File uploaded successfully: ${files[0].name}`);
+        onFileSelect(files[0]);
+      }
     }
   };
 
   return (
     <>
-      <AnimatePresence>
-        {isGlobalDragging && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-blue-600/90 backdrop-blur-sm"
-          >
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="flex flex-col items-center text-white pointer-events-none"
-            >
-              <div className="w-24 h-24 bg-white/20 rounded-full flex items-center justify-center mb-6 animate-bounce">
-                <Upload className="w-12 h-12 text-white" />
-              </div>
-              <h2 className="text-4xl font-bold mb-2">{t('upload.dropping')}</h2>
-              <p className="text-blue-100 text-lg">{t('upload.support')} {accept.replace(/\./g, '').toUpperCase()}</p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <div 
         className={twMerge(
-          "w-full max-w-2xl mx-auto border-2 border-dashed rounded-3xl p-8 sm:p-12 transition-all flex flex-col items-center justify-center text-center cursor-pointer relative overflow-hidden group",
-          isDragging ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20" : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
+          "w-full max-w-2xl mx-auto border-2 border-dashed rounded-3xl p-8 sm:p-12 transition-all duration-300 flex flex-col items-center justify-center text-center cursor-pointer relative overflow-hidden group",
+          (isDragging || isGlobalDragging) 
+            ? "border-blue-500 bg-blue-50/80 dark:bg-blue-900/30 scale-[1.02] ring-4 ring-blue-500/20 shadow-xl shadow-blue-500/10" 
+            : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-400 dark:hover:border-slate-500"
         )}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -163,6 +153,7 @@ export function FileUploader({
           ref={fileInputRef} 
           onChange={handleFileChange} 
           accept={accept}
+          multiple={multiple}
         />
         
         <div className="w-16 h-16 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">

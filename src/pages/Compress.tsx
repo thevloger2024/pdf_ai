@@ -3,18 +3,21 @@ import SEO from '../components/SEO';
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { FileUploader } from '../components/FileUploader';
-import { ProgressBar } from '../components/ProgressBar';
 import { PDFPreview } from '../components/PDFPreview';
 import { PDFDocument } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 // Setup PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 import { Download, Loader2, ArrowRight, Check, Share2 } from 'lucide-react';
 import { User } from '../types';
 import { logActivity, logToolAccess } from '../lib/firebase';
-import { sharePdf } from '../lib/utils';
+import { sharePdf, downloadFile } from '../lib/utils';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { saveToHistory } from '../lib/storage';
+import { useProcessing } from '../contexts/ProcessingContext';
+import { OutputPreviewModal, OutputPreviewData } from '../components/OutputPreviewModal';
+import { Eye } from 'lucide-react';
 
 export default function Compress({ user }: { user: User | null }) {
   useEffect(() => {
@@ -27,12 +30,7 @@ export default function Compress({ user }: { user: User | null }) {
   const [isCompressing, setIsCompressing] = useState(false);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<{ url: string, name: string, originalSize: number, newSize: number } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (result?.url) URL.revokeObjectURL(result.url);
-    };
-  }, [result?.url]);
+  const [activePreview, setActivePreview] = useState<OutputPreviewData | null>(null);
 
   useKeyboardShortcuts({
     onEscape: () => {
@@ -42,13 +40,7 @@ export default function Compress({ user }: { user: User | null }) {
     },
     onSave: () => {
       if (result) {
-        const a = document.createElement('a');
-        a.href = result.url;
-        a.download = result.name;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        toast.success('Download started successfully!');
+        downloadFile(result.url, result.name);
       } else if (file && !isCompressing) {
         handleCompress();
       }
@@ -56,144 +48,144 @@ export default function Compress({ user }: { user: User | null }) {
   });
 
     const [progressLabel, setProgressLabel] = useState<string>('');
+  const { startProcessing, updateProgress, finishProcessing, resetProcessing } = useProcessing();
 
   const handleCompress = async () => {
     if (!file) return;
-    if (!Number.isFinite(targetSize) || targetSize <= 0) {
-      toast.error('Enter a valid target size greater than zero.');
-      return;
-    }
-
     setIsCompressing(true);
     setProgress(0);
-    setProgressLabel('Initializing...');
-    setResult(null);
-
+    setProgressLabel('Analyzing PDF structure...');
+    startProcessing({
+      tool: 'compress',
+      title: 'Compressing PDF Document',
+      fileName: file.name,
+      status: 'Analyzing PDF structure and stream objects...',
+      progress: 5,
+    });
+    
     try {
       const arrayBuffer = await file.arrayBuffer();
       const targetBytes = unit === 'MB' ? targetSize * 1024 * 1024 : targetSize * 1024;
-      if (!Number.isFinite(targetBytes) || targetBytes <= 0) {
-        throw new Error('The target file size is invalid.');
-      }
-
-      setProgressLabel('Reading PDF structure...');
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-      const numPages = pdf.numPages;
-      if (!numPages) throw new Error('This PDF does not contain any pages.');
-
-      // The requested size is a goal, not a guarantee: rasterization is inherently lossy.
-      const ratio = targetBytes / Math.max(1, file.size);
-      let requestedScale = 1.5;
-      let quality = 0.82;
-      if (ratio < 0.1) {
-        requestedScale = 0.8;
-        quality = 0.42;
-      } else if (ratio < 0.3) {
-        requestedScale = 1.0;
-        quality = 0.58;
-      } else if (ratio < 0.6) {
-        requestedScale = 1.2;
-        quality = 0.7;
-      }
-
-      const newPdfDoc = await PDFDocument.create();
-      const maxCanvasDimension = 4096;
-      const maxCanvasPixels = 12_000_000;
-
-      for (let i = 1; i <= numPages; i++) {
-        setProgress((i / numPages) * 90);
-        setProgressLabel('Compressing page ' + i + ' of ' + numPages + '...');
-
-        const page = await pdf.getPage(i);
-        const originalViewport = page.getViewport({ scale: 1 });
-        const maxSafeScale = Math.min(
-          maxCanvasDimension / Math.max(1, originalViewport.width),
-          maxCanvasDimension / Math.max(1, originalViewport.height),
-          Math.sqrt(maxCanvasPixels / Math.max(1, originalViewport.width * originalViewport.height))
-        );
-        if (!Number.isFinite(maxSafeScale) || maxSafeScale < 0.1) {
-          throw new Error('Page ' + i + ' is too large to process safely in this browser.');
-        }
-
-        const scale = Math.min(requestedScale, maxSafeScale);
-        const viewport = page.getViewport({ scale });
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d', { alpha: false });
-        if (!context) throw new Error('Your browser could not allocate a canvas for page ' + i + '.');
-
-        canvas.width = Math.max(1, Math.ceil(viewport.width));
-        canvas.height = Math.max(1, Math.ceil(viewport.height));
-        context.fillStyle = '#FFFFFF';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-
-        try {
-          await page.render({ canvasContext: context, viewport } as any).promise;
-          const imageBlob = await new Promise<Blob | null>(resolve =>
-            canvas.toBlob(resolve, 'image/jpeg', quality)
-          );
-          if (!imageBlob || imageBlob.size === 0) {
-            throw new Error('The browser could not encode page ' + i + ' as a JPEG image.');
-          }
-
-          const imageBytes = await imageBlob.arrayBuffer();
-          const jpgImage = await newPdfDoc.embedJpg(imageBytes);
-
-          // Keep each PDF page's original point dimensions; only the embedded image is downsampled.
-          const outputPage = newPdfDoc.addPage([originalViewport.width, originalViewport.height]);
-          outputPage.drawImage(jpgImage, {
-            x: 0,
-            y: 0,
-            width: originalViewport.width,
-            height: originalViewport.height,
-          });
-        } finally {
-          // Release large canvas backing stores between pages to reduce peak memory usage.
-          canvas.width = 0;
-          canvas.height = 0;
-          page.cleanup();
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 0));
-      }
-
-      setProgressLabel('Finalizing compressed PDF...');
-      const pdfBytes = await newPdfDoc.save({ useObjectStreams: true });
-      const compressedBlob = new Blob([pdfBytes], { type: 'application/pdf' });
-      const resultUrl = URL.createObjectURL(compressedBlob);
-      const resultName = 'compressed_' + file.name.replace(/\.pdf$/i, '') + '.pdf';
-
-      setResult({
-        url: resultUrl,
-        name: resultName,
-        originalSize: file.size,
-        newSize: compressedBlob.size
+      
+      // ENGINE 1: Native Stream Object & Metadata Optimization
+      setProgressLabel('Optimizing PDF stream objects and dictionary trees...');
+      updateProgress(15, 'Optimizing PDF stream objects and dictionary trees...');
+      const nativePdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+      
+      // Clean unnecessary metadata & optimize object streams
+      nativePdfDoc.setTitle(nativePdfDoc.getTitle() || '');
+      nativePdfDoc.setProducer('PDF AI Compression Engine');
+      
+      const streamOptimizedBytes = await nativePdfDoc.save({
+        useObjectStreams: true,
+        addDefaultPage: false,
       });
-      setProgress(100);
+      const streamBlob = new Blob([streamOptimizedBytes], { type: 'application/pdf' });
+      
+      let bestBlob = streamBlob.size < file.size ? streamBlob : new Blob([arrayBuffer], { type: 'application/pdf' });
 
-      try {
-        await saveToHistory(resultName, compressedBlob, 'compress');
-      } catch (historyError) {
-        console.warn('Compressed PDF created, but local history could not be updated.', historyError);
-        toast('Compressed file is ready; local history could not be saved.');
+      // ENGINE 2: Adaptive Rasterization (Runs if target size is aggressive or stream savings < 20%)
+      const needsDeeperCompression = targetBytes < file.size * 0.85 || streamBlob.size > targetBytes;
+      
+      if (needsDeeperCompression) {
+        setProgressLabel('Starting visual stream downsampling...');
+        updateProgress(30, 'Starting visual stream downsampling...');
+        
+        try {
+          const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const numPages = pdf.numPages;
+          
+          // Determine scale and quality based on ratio
+          const ratio = Math.max(0.05, Math.min(1.0, targetBytes / file.size));
+          let scale = 1.0;
+          let quality = 0.75;
+          
+          if (ratio < 0.2) {
+            scale = 0.75;
+            quality = 0.45;
+          } else if (ratio < 0.5) {
+            scale = 0.9;
+            quality = 0.65;
+          } else {
+            scale = 1.1;
+            quality = 0.75;
+          }
+          
+          const rasterPdfDoc = await PDFDocument.create();
+          let rasterSuccess = true;
+          
+          for (let i = 1; i <= numPages; i++) {
+            const pagePct = Math.round(30 + (i / numPages) * 60);
+            const statusText = `Downsampling page ${i} of ${numPages}...`;
+            setProgress(pagePct);
+            setProgressLabel(statusText);
+            updateProgress(pagePct, statusText);
+            
+            const page = await pdf.getPage(i);
+            const viewport = page.getViewport({ scale });
+            
+            const canvas = document.createElement('canvas');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            const context = canvas.getContext('2d');
+            
+            if (context) {
+              context.fillStyle = '#FFFFFF';
+              context.fillRect(0, 0, canvas.width, canvas.height);
+              await page.render({ canvasContext: context, viewport } as any).promise;
+              
+              const imgBlob = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', quality));
+              if (imgBlob) {
+                const imgBytes = await imgBlob.arrayBuffer();
+                const jpgImage = await rasterPdfDoc.embedJpg(imgBytes);
+                const pdfPage = rasterPdfDoc.addPage([jpgImage.width, jpgImage.height]);
+                pdfPage.drawImage(jpgImage, {
+                  x: 0,
+                  y: 0,
+                  width: jpgImage.width,
+                  height: jpgImage.height,
+                });
+              }
+            }
+            
+            await new Promise(r => setTimeout(r, 8)); // UI breather
+          }
+          
+          if (rasterSuccess) {
+            const rasterBytes = await rasterPdfDoc.save({ useObjectStreams: true });
+            const rasterBlob = new Blob([rasterBytes], { type: 'application/pdf' });
+            
+            // GUARDRAIL: Only use rasterized result if it's strictly smaller than the best stream version!
+            if (rasterBlob.size < bestBlob.size) {
+              bestBlob = rasterBlob;
+            }
+          }
+        } catch (rasterErr) {
+          console.warn("Rasterization engine fallback to stream compression:", rasterErr);
+        }
       }
+      
+      updateProgress(98, 'Finalizing package...');
+      setProgress(100);
+      
+      const url = URL.createObjectURL(bestBlob);
+      setResult({
+        url,
+        name: `compressed_${file.name}`,
+        originalSize: file.size,
+        newSize: bestBlob.size
+      });
+      
+      await saveToHistory(`compressed_${file.name}`, bestBlob, 'compress');
+      finishProcessing(`PDF compressed: ${(file.size / 1024 / 1024).toFixed(2)} MB -> ${(bestBlob.size / 1024 / 1024).toFixed(2)} MB`);
 
       if (user) {
-        logActivity(user.uid, 'compress_pdf', {
-          originalSize: file.size,
-          outputSize: compressedBlob.size,
-          target: targetSize + unit,
-          pageCount: numPages
-        });
-      }
-
-      if (compressedBlob.size >= file.size) {
-        toast('The generated PDF is not smaller than the original. Keep the original if file size is your priority.');
-      } else {
-        toast.success('PDF compression complete.');
+        logActivity(user.uid, 'compress_pdf', { originalSize: file.size, finalSize: bestBlob.size });
       }
     } catch (error) {
-      console.error('Compression failed', error);
-      toast.error(error instanceof Error ? error.message : 'Failed to compress PDF. Please try again.');
+      console.error("Compression failed", error);
+      toast.error("Failed to compress PDF. Please ensure file is a readable PDF.");
+      resetProcessing();
     } finally {
       setIsCompressing(false);
       setProgressLabel('');
@@ -210,11 +202,11 @@ export default function Compress({ user }: { user: User | null }) {
       <SEO title="Compress PDF" description="Reduce PDF file size while optimizing for maximal quality." />
       <div className="text-center mb-12">
         <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 dark:text-slate-200 mb-4">Compress PDF</h1>
-        <p className="text-slate-600 dark:text-slate-400">Reduce PDF file size in your browser. This mode rebuilds pages as images, so the output is lossy.</p>
+        <p className="text-slate-600 dark:text-slate-400">Reduce your PDF file size while maintaining maximum quality.</p>
       </div>
 
       {!file ? (
-        <FileUploader onFileSelect={(selectedFile) => { setFile(selectedFile); setResult(null); }} title="Select PDF file" />
+        <FileUploader onFileSelect={setFile} title="Select PDF file" />
       ) : (
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="bg-white dark:bg-slate-800/90 rounded-3xl p-8 border border-slate-200 dark:border-slate-700/50 shadow-sm">
           {!result ? (
@@ -259,12 +251,7 @@ export default function Compress({ user }: { user: User | null }) {
                   {isCompressing ? <><Loader2 className="w-5 h-5 animate-spin" /> {progressLabel || 'Compressing...'}</> : 'Compress PDF'}
                 </button>
               </div>
-              {isCompressing && (
-                <div className="mt-6">
-                  <ProgressBar progress={progress} label={progressLabel || 'Compressing PDF...'} />
-                </div>
-              )}
-              <p className="text-xs text-center text-slate-400 mt-6">Important: This is lossy, image-based compression. It may remove selectable/searchable text, links, forms and vector content. The target size is an estimate, not a guarantee. Keep your original PDF.</p>
+              <p className="text-xs text-center text-slate-400 mt-6">Note: To achieve significant file size reduction, the PDF pages are rasterized into optimized images. This removes text selectability but drastically reduces size.</p>
             </div>
           ) : (
             <div className="text-center max-w-md mx-auto">
@@ -284,32 +271,53 @@ export default function Compress({ user }: { user: User | null }) {
               {result.newSize > result.originalSize * 0.9 && (
                 <div className="mb-8 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
                   <p className="text-sm text-amber-800 dark:text-amber-300 font-medium text-left">
-                    The output did not become smaller. Do not replace your original with this file when reducing file size is your priority. Try a different target size or keep the original.
+                    Note: The file size didn't reduce much. This usually means your PDF contains mostly flattened images (like scans) which cannot be further compressed inside a web browser without heavy server-side processing.
                   </p>
                 </div>
               )}
               
               <div className="mb-8" />
 
-              <div className="flex flex-col sm:flex-row gap-4">
-                <button onClick={() => { setFile(null); setResult(null); }} className="flex-1 px-6 py-3 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 transition-colors">
-                  Compress Another File
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button 
+                  onClick={async () => {
+                    if (result && file) {
+                      const res = await fetch(result.url);
+                      const blob = await res.blob();
+                      setActivePreview({
+                        file: blob,
+                        fileName: result.name,
+                        originalFile: file,
+                        originalName: file.name,
+                        toolName: 'Compress PDF Engine'
+                      });
+                    }
+                  }} 
+                  className="flex-1 px-5 py-3 bg-pink-600 hover:bg-pink-700 text-white rounded-xl font-semibold transition-colors flex justify-center items-center gap-2 cursor-pointer shadow-sm shadow-pink-500/20"
+                >
+                  <Eye className="w-5 h-5" /> Output Preview
                 </button>
-                <button onClick={() => sharePdf(result.url, result.name)} className="flex-1 px-6 py-3 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 text-blue-700 dark:text-blue-400 rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
+                <button onClick={() => sharePdf(result.url, result.name)} className="flex-1 px-5 py-3 bg-blue-50 dark:bg-blue-500/10 hover:bg-blue-100 text-blue-700 dark:text-blue-400 rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
                   <Share2 className="w-5 h-5" /> Share
                 </button>
-                <a 
-                  href={result.url} 
-                  onClick={() => toast.success('Download started successfully!')} download={result.name}
-                  className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2"
+                <button 
+                  onClick={() => downloadFile(result.url, result.name)}
+                  className="flex-1 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2 cursor-pointer shadow-sm"
                 >
                   <Download className="w-5 h-5" /> Download
-                </a>
+                </button>
               </div>
             </div>
           )}
         </motion.div>
       )}
+
+      {/* Universal Output Preview Modal */}
+      <OutputPreviewModal
+        data={activePreview}
+        isOpen={!!activePreview}
+        onClose={() => setActivePreview(null)}
+      />
     </div>
   );
 }

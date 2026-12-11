@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Github, Twitter, Linkedin, Mail, Send, CheckCircle2, Facebook, Instagram, Youtube, MessageCircle } from 'lucide-react';
-import { db } from '../lib/firebase';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 
 const HuggingFaceIcon = ({ className }: { className?: string }) => (
@@ -40,7 +40,11 @@ export default function Developer() {
           setProfile(snap.data());
         }
       } catch (error) {
-        console.error("Failed to load developer profile", error);
+        try {
+          handleFirestoreError(error, OperationType.GET, 'site_settings/developer_profile');
+        } catch {
+          // Keep default profile UI visible if read fails offline
+        }
       } finally {
         setLoading(false);
       }

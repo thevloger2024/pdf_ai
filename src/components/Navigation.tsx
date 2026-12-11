@@ -18,13 +18,18 @@ const compressTools = [
 ];
 
 const mergeTools = [
+  { id: 'image-to-pdf', name: 'Image to PDF', desc: 'Merge JPG, PNG images to PDF', icon: ImageIcon, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-950/40', link: '/image-to-pdf' },
   { id: 'merge-pdfs', name: 'Merge PDFs', desc: 'Combine multiple PDFs into one document', icon: Combine, color: 'text-purple-600', bg: 'bg-purple-50 dark:bg-purple-950/40', link: '/merge-pdfs' },
   { id: 'merge-pages', name: 'Merge Pages to PDF', desc: 'Select and combine specific pages', icon: Layers, color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/40', link: '/merge-pages' },
 ];
 
 const convertTools = [
-  { id: 'to-pdf', name: 'Convert to PDF', desc: 'Word, Excel, PPT, JPG to PDF', icon: RefreshCw, color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-950/40', link: '/convert' },
-  { id: 'from-pdf', name: 'Convert from PDF', desc: 'PDF to Word, JPG, PNG, Excel', icon: Sparkles, color: 'text-fuchsia-600', bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40', link: '/convert' },
+  { id: 'universal', name: 'Universal Any-to-Any', desc: 'Convert any file type in bulk', icon: Sparkles, color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-950/40', link: '/universal-converter' },
+  { id: 'word2pdf', name: 'Word to PDF', desc: 'Convert DOCX & DOC instantly', icon: FileText, color: 'text-indigo-600', bg: 'bg-indigo-50 dark:bg-indigo-950/40', link: '/convert/word2pdf' },
+  { id: 'jpg2pdf', name: 'JPG to PDF', desc: 'Convert JPG photos into PDF', icon: ImageIcon, color: 'text-orange-600', bg: 'bg-orange-50 dark:bg-orange-950/40', link: '/convert/jpg2pdf' },
+  { id: 'png2pdf', name: 'PNG to PDF', desc: 'Convert PNG images into PDF', icon: ImageIcon, color: 'text-pink-600', bg: 'bg-pink-50 dark:bg-pink-950/40', link: '/convert/png2pdf' },
+  { id: 'image-to-pdf', name: 'Merge Images to PDF', desc: 'Combine multi-format images to PDF', icon: Layers, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-950/40', link: '/image-to-pdf' },
+  { id: 'from-pdf', name: 'All Converters', desc: 'Explore all PDF conversion tools', icon: RefreshCw, color: 'text-fuchsia-600', bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40', link: '/convert' },
 ];
 
 const DropdownContent = ({ items, onClick }: { items: any[], onClick: () => void }) => (
@@ -80,6 +85,15 @@ export function DesktopNavigation() {
       >
         <Home className="w-4 h-4" />
         <span>{t('nav.home')}</span>
+      </Link>
+
+      {/* Universal Any-to-Any Converter */}
+      <Link 
+        to="/universal-converter" 
+        className="px-2.5 py-1.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors flex items-center gap-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/50"
+      >
+        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+        <span>Universal</span>
       </Link>
 
       {/* Convert with Dropdown */}
