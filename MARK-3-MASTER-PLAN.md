@@ -618,7 +618,7 @@ GitHub authorization troubleshooting:
 
 **Current handoff boundary:** ChatGPT can update and validate the GitHub repository, but cannot complete the user's Google OAuth/install/permission consent inside their signed-in Google AI Studio browser session. The first-time authorization must be completed by the repository owner in the Google/GitHub UI. No AI Studio sync has been confirmed until the GitHub tab visibly reports the linked repository and branch.
 
-**Deployment policy for this phase:** Do not spend Netlify credits or trigger Netlify production deploys. Do not deploy to Firebase Hosting or GitHub Pages yet. Continue source development and automated/manual validation on the feature branch; choose and approve the eventual hosting target only after the tool acceptance tests are complete.
+**Original deployment pause (superseded):** The owner later explicitly authorized GitHub Pages deployment on 2026-12-11 at 10:26 UTC after changing the repository to public. Netlify remains paused; Firebase live deployment remains manual and is not part of this deployment.
 
 
 ### 12.12 Development-only hosting controls — December 11, 2026
@@ -635,4 +635,31 @@ Changes made on `feat/mark3-sejda-tool-reliability`:
 
 **Netlify boundary:** No Netlify Agent Runner or deployment action is to be started. The PR close prevents further PR-driven previews, but it cannot cancel any preview deploy request that Netlify had already accepted from earlier commits. Such existing previews are not production publishes. Do not merge/reopen the PR while Netlify is paused.
 
-**Re-enable hosting only after user approval:** Reopen PR #3 (or create a new PR) after manual PDF acceptance tests. Before production, choose exactly one host: Firebase Hosting or GitHub Pages. Do not restore automatic production deployment until the user confirms the selected host and the deployment configuration has been checked.
+**Updated owner authorization (2026-12-11 10:26 UTC):** The owner changed this repository to public and explicitly authorized deploying the active feature branch to GitHub Pages. Keep PR #3 closed/unmerged, do not deploy Netlify or Firebase, and do not merge into `main` as part of this hosting switch. GitHub Pages is the selected static hosting target for the current feature branch.
+
+
+### 12.13 GitHub Pages deployment — December 11, 2026
+
+**Owner authorization:** The owner confirmed the repository was changed to public and explicitly requested deployment to GitHub Pages.
+**Repository:** `thevloger2024/pdf_ai` (public; verified through GitHub repository metadata).
+**Deployment source branch:** `feat/mark3-sejda-tool-reliability`.
+**Expected project-site URL:** `https://thevloger2024.github.io/pdf_ai/`.
+**Scope:** Publish the static Vite build only. Do not merge this branch into `main`, reopen PR #3, or trigger Netlify/Firebase hosting.
+
+Deployment-specific compatibility changes:
+- `vite.config.ts` uses `/pdf_ai/` as the Vite base only when `GITHUB_PAGES=true`; local development and the existing Firebase root deployment retain `/`.
+- The PWA manifest icon path follows the selected Vite base.
+- `src/App.tsx` supplies Vite's `BASE_URL` as React Router's `basename`, so client-side routes operate below the repository project path.
+- The Pages workflow copies the built `index.html` to `404.html` to support direct navigation and refreshes on client-side routes, and creates `.nojekyll`.
+- `.github/workflows/github-pages.yml` runs `npm ci`, TypeScript lint, and the Vite build before uploading/deploying the `dist` artifact. It deploys on pushes to this feature branch and supports manual workflow dispatch.
+
+One-time GitHub repository setting:
+- Under repository **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. GitHub's `configure-pages` action does not self-enable this setting with the default repository `GITHUB_TOKEN`; it requires a separately granted administration token for automatic enablement. If the first workflow fails at the Pages setup step, select GitHub Actions in Settings → Pages, then rerun the workflow.
+
+Firebase Authentication caveat:
+- The GitHub Pages host is `thevloger2024.github.io`. Google sign-in will require that hostname to be added under Firebase Console → Authentication → Settings → Authorized domains. The static site can load before this is done, but sign-in may report `auth/unauthorized-domain` until the domain is authorized.
+- No Firebase app IDs, Firestore rules, login code or authentication settings are changed by this Pages setup.
+
+Public exposure note:
+- GitHub Pages content is publicly accessible. Do not deploy secrets, private source documents, service-account JSON, or private API keys in the static artifact. Firebase web client configuration is not a private server credential; Firestore security depends on correct rules and backend authorization.
+- This workflow uses only the Vite `dist` output, not the repository root, so project documentation and development files are not copied into the hosted artifact.
