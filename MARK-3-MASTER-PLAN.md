@@ -692,4 +692,4 @@ Public exposure note:
 
 **Integration:** Added routes in `src/App.tsx`, home-page cards in `src/pages/Home.tsx`, and a More PDF Tools menu in `src/components/Navigation.tsx`.
 
-**Verification status at commit creation:** Pending GitHub Actions TypeScript and production build checks. Do not describe these features as deployment-ready until both checks pass.
+**Initial verification note:** The first Node 24 TypeScript check caught three implementation issues (crop input callback expression and keyword type handling in the organizer/metadata tools). They were corrected in a follow-up commit; the rerun is the acceptance gate. Do not describe the features as deployment-ready until TypeScript, production build, and Pages deployment all pass.

@@ -54,6 +54,7 @@ function SortablePageCard({ item, position, onRotate, onDelete }: {
 export default function OrganizePdf() {
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState<PageItem[]>([]);
+  const [originalPageCount, setOriginalPageCount] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultName, setResultName] = useState('organized.pdf');
@@ -81,6 +82,7 @@ export default function OrganizePdf() {
       const count = source.getPageCount();
       if (count < 1) throw new Error('This PDF has no pages.');
       setFile(selected);
+      setOriginalPageCount(count);
       setPages(Array.from({ length: count }, (_, index) => ({ id: 'page-' + Date.now() + '-' + index, sourceIndex: index, rotation: 0 })));
       setResultUrl(null);
       toast.success('Loaded ' + count + ' pages.');
@@ -126,7 +128,7 @@ export default function OrganizePdf() {
       if (source.getTitle()) output.setTitle(source.getTitle() as string);
       if (source.getAuthor()) output.setAuthor(source.getAuthor() as string);
       if (source.getSubject()) output.setSubject(source.getSubject() as string);
-      if (source.getKeywords().length) output.setKeywords(source.getKeywords());
+      if (source.getKeywords()) output.setKeywords(source.getKeywords().split(/[,;]\\s*/).filter(Boolean));
       output.setModificationDate(new Date());
       const bytes = await output.save({ useObjectStreams: true });
       const blob = new Blob([bytes], { type: 'application/pdf' });
@@ -152,11 +154,7 @@ export default function OrganizePdf() {
 
   const resetPages = () => {
     if (!file) return;
-    setPages(current => {
-      const originalCount = current.reduce((highest, page) => Math.max(highest, page.sourceIndex + 1), 0);
-      const count = Math.max(originalCount, current.length);
-      return Array.from({ length: count }, (_, index) => ({ id: 'reset-' + Date.now() + '-' + index, sourceIndex: index, rotation: 0 }));
-    });
+    setPages(Array.from({ length: originalPageCount }, (_, index) => ({ id: 'reset-' + Date.now() + '-' + index, sourceIndex: index, rotation: 0 })));
     setResultUrl(null);
     toast('Page changes reset.');
   };
@@ -207,7 +205,7 @@ export default function OrganizePdf() {
               {isProcessing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
               {isProcessing ? 'Creating PDF...' : 'Apply changes and download'}
             </button>
-            <button type="button" onClick={() => { setFile(null); setPages([]); setResultUrl(null); }} className="rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-3 font-medium text-slate-700 dark:text-slate-200">Choose another file</button>
+            <button type="button" onClick={() => { setFile(null); setPages([]); setOriginalPageCount(0); setResultUrl(null); }} className="rounded-xl border border-slate-200 dark:border-slate-700 px-5 py-3 font-medium text-slate-700 dark:text-slate-200">Choose another file</button>
             {resultUrl && <a href={resultUrl} download={resultName} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700"><Download className="h-5 w-5" /> Download organized PDF</a>}
           </div>
         </div>

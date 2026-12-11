@@ -46,7 +46,7 @@ export default function PdfMetadata() {
         title: asText(doc.getTitle()),
         author: asText(doc.getAuthor()),
         subject: asText(doc.getSubject()),
-        keywords: doc.getKeywords().join(', '),
+        keywords: doc.getKeywords() || '',
         creator: asText(doc.getCreator()),
         producer: asText(doc.getProducer())
       });
