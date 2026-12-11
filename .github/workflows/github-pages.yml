@@ -3,7 +3,7 @@ name: MARK 3 GitHub Pages deployment
 on:
   push:
     branches:
-      - feat/mark3-sejda-tool-reliability
+      - main
   workflow_dispatch:
 
 permissions:
@@ -28,14 +28,19 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Install dependencies (reconcile AI Studio manifest changes)
+        run: npm install --no-audit --no-fund
 
       - name: Run TypeScript checks
         run: npm run lint
 
       - name: Build for GitHub Pages
         run: GITHUB_PAGES=true npm run build
+
+      # The main branch also builds a Node server bundle for non-static targets.
+      # GitHub Pages must publish only the browser app, never server code.
+      - name: Exclude server bundle from static site
+        run: rm -f dist/server.cjs dist/server.cjs.map
 
       - name: Add SPA fallback and disable Jekyll
         run: |

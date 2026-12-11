@@ -272,7 +272,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <Router>
+      <Router basename={import.meta.env.BASE_URL}>
         <LanguageProvider>
         <ProcessingProvider>
           <Toaster position="top-right" />

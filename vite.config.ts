@@ -4,8 +4,11 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const githubPagesBase = process.env.GITHUB_PAGES === 'true' ? '/pdf_ai/' : '/';
+
 export default defineConfig(() => {
   return {
+    base: githubPagesBase,
     plugins: [
       react(), 
       tailwindcss(),
@@ -44,7 +47,7 @@ export default defineConfig(() => {
           display: 'standalone',
           icons: [
             {
-              src: '/icon.svg',
+              src: `${githubPagesBase}icon.svg`,
               sizes: '192x192 512x512',
               type: 'image/svg+xml',
               purpose: 'any maskable'

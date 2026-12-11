@@ -670,3 +670,31 @@ Public exposure note:
 
 
 **First Pages CI correction:** Initial deployment workflow run `48763948522` correctly installed dependencies but the existing TypeScript compiler did not know Vite's `ImportMeta.env` type used by the Router basename. Added `src/vite-env.d.ts` with the standard `vite/client` reference before retrying the workflow. Do not bypass or disable the TypeScript validation gate.
+
+
+### 12.14 Google AI Studio `main` → GitHub Pages deployment alignment — December 11, 2026
+
+**Owner request:** Keep Google AI Studio working in the existing canonical repository and make commits it pushes to `main` update the already-approved GitHub Pages site. The Sejda reliability branch remains separate; this change does not merge it into `main`.
+
+**Verified cause before the fix:**
+- Google AI Studio's latest commits were landing in `main`, including `d51f5d9`.
+- The GitHub Pages workflow only listened for pushes to `feat/mark3-sejda-tool-reliability`, so pushes to `main` never started a site deployment.
+- The main-branch Vite config did not set the `/pdf_ai/` project-site base, and the React Router instance did not use Vite's `BASE_URL`; simply changing the workflow branch would have produced broken assets/routes.
+- The main-branch `package.json` and `package-lock.json` were out of sync (`@google/genai` version mismatch and dependencies absent from the lockfile). The earlier Firebase/Pages run therefore failed at `npm ci` before building.
+- Main's build script also emits `dist/server.cjs` and its source map; these are not part of the public static Pages site and must be removed before uploading the artifact.
+
+**Changes made for the main deployment source:**
+- GitHub Pages now runs on pushes to `main` and still supports manual `workflow_dispatch`.
+- The Pages build uses `npm install --no-audit --no-fund` so AI Studio's package-manifest changes can be reconciled during the runner build rather than failing immediately on the stale committed lockfile.
+- The Pages workflow removes `dist/server.cjs` and `dist/server.cjs.map` before uploading the public static artifact.
+- Vite now uses `/pdf_ai/` only when `GITHUB_PAGES=true`; local/Firebase-root builds retain `/`. The PWA icon path follows the same base.
+- React Router uses `import.meta.env.BASE_URL`, and `src/vite-env.d.ts` references `vite/client` for TypeScript validation.
+- The build-only Firebase PR workflow also uses runner-time `npm install` for manifest/lockfile tolerance. It remains a build-only check and does not deploy.
+
+**Deployment boundaries preserved:**
+- `firebase-hosting-merge.yml` remains `workflow_dispatch` only. No Firebase production deployment is enabled by this change.
+- Netlify remains paused and untouched.
+- No feature-branch merge, authentication/login edit, Firestore rules change, Firebase project/app ID change, secret change, or user-document/data migration is part of this fix.
+- The committed main-branch lockfile remains a follow-up maintenance item; runner-time install is the current deployment compatibility measure. Prefer committing a freshly generated lockfile in a separate verified change when a trusted Node/npm environment is available.
+
+**Verification:** Check the GitHub Pages workflow run for the resulting main commit. A green lint/build/deploy run is required before claiming that the website has updated; if installation or compilation fails, the previous Pages deployment remains in place.
