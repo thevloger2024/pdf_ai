@@ -559,3 +559,36 @@ The feature branch initially failed `npm ci` because `package.json` declared `do
 - `npm run build`: passed.
 
 The one-time workflow file `.github/workflows/mark3-one-time-lock-repair.yml` is temporary scaffolding and must be removed after verification. Keep the repaired `package-lock.json`; do not regenerate it by hand. The Firebase PR workflow may still require approval or a separate preview check, and no live Netlify production deployment has been performed.
+
+### 12.9 Second reliability pass — merge, split, chunk and compression
+
+**Code branch:** `feat/mark3-sejda-tool-reliability`  
+**Latest application-code validation:** [GitHub Actions run 48754225499](https://github.com/thevloger2024/pdf_ai/actions/runs/48754225499).  
+**Repaired lockfile commit:** `a440288bce922f9d411bb918c28ab41ce35e19ed`.
+
+| File | Change | Verification |
+|---|---|---|
+| `src/pages/MergePdfs.tsx` | Re-selectable file input, per-file encrypted/damaged PDF errors, zero-page validation, total-page activity metadata, safe output naming, live progress and object-URL cleanup. A local-history failure no longer discards the generated PDF. | Node 24 automated lint/build pass; manual PDF samples not yet run. |
+| `src/pages/SplitPdf.tsx` | Adds two output modes: selected pages as one combined PDF, or each selected page as an individual PDF inside a ZIP. Respects the user's drag-reordered page order, uses correct output filenames for keyboard download, cleans object URLs and shows progress. | Node 24 automated lint/build pass; manual page-order/ZIP inspection not yet run. |
+| `src/pages/Chunk.tsx` | Validates source PDF and chunk size, creates every output PDF and the ZIP before publishing results, uses safer names, cleans generated URLs, and reports progress. | Node 24 automated lint/build pass; ZIP contents not yet manually inspected. |
+| `src/pages/Compress.tsx` | Preserves original PDF page dimensions while downsampling embedded page images; caps canvas dimensions and pixel budget per page; releases canvas memory; fails on missing/failed image encoding instead of silently omitting a page; explains lossy compression and warns when output is not smaller; displays progress. | Node 24 automated lint/build pass; visual quality comparison and selectable-text check remain manual acceptance tests. |
+| `src/pages/SplitText.tsx`, `BatchRename.tsx`, `MergePages.tsx`, `Watermark.tsx`, `Edit.tsx` | Changes from the first reliability pass remain part of this branch; see §12.7. | Same automated build gate applies. |
+
+### 12.10 Final automated verification for this branch snapshot
+
+**Run:** `48754225499`  
+**Lockfile commit produced by the run:** `a440288bce922f9d411bb918c28ab41ce35e19ed`  
+**Toolchain used:** Node.js 24 with its npm version.
+
+All steps completed successfully:
+- `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`
+- `npm ci --no-audit --no-fund`
+- `npm run lint`
+- `npm run build`
+
+The regenerated npm lockfile includes all platform-specific optional dependency entries that were missing from the older lockfile. This resolves the `npm ci` lockfile mismatch observed by GitHub Actions.
+
+**Scope of verification:** this proves dependency installation, TypeScript validation and Vite production compilation. It does not prove full browser behavior, visual quality, correct output on every PDF type, encrypted-file compatibility or large-file performance. Those require real sample PDFs and manual workflow acceptance tests. There is still no automated `test` script in `package.json`.
+
+The temporary workflow `.github/workflows/mark3-one-time-lock-repair.yml` is verification scaffolding only and must not remain in the project. Keep the updated `package-lock.json`. The Firebase PR workflow has a separate `action_required` status on the bot-updated PR head; do not describe that workflow as passing until GitHub allows it to execute.
+
