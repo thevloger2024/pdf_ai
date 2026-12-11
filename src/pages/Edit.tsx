@@ -62,17 +62,17 @@ export default function Edit({ user }: { user: User | null }) {
     logToolAccess('edit');
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-    };
-  }, [resultUrl]);
-
   const [file, setFile] = useState<File | null>(null);
   const [extractedText, setExtractedText] = useState<string>('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    };
+  }, [resultUrl]);
 
   useKeyboardShortcuts({
     onEscape: () => {
