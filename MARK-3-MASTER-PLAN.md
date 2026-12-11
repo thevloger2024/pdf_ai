@@ -663,3 +663,6 @@ Firebase Authentication caveat:
 Public exposure note:
 - GitHub Pages content is publicly accessible. Do not deploy secrets, private source documents, service-account JSON, or private API keys in the static artifact. Firebase web client configuration is not a private server credential; Firestore security depends on correct rules and backend authorization.
 - This workflow uses only the Vite `dist` output, not the repository root, so project documentation and development files are not copied into the hosted artifact.
+
+
+**First Pages CI correction:** Initial deployment workflow run `48763948522` correctly installed dependencies but the existing TypeScript compiler did not know Vite's `ImportMeta.env` type used by the Router basename. Added `src/vite-env.d.ts` with the standard `vite/client` reference before retrying the workflow. Do not bypass or disable the TypeScript validation gate.
