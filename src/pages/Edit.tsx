@@ -16,6 +16,47 @@ import { saveToHistory } from '../lib/storage';
 // Setup PDF.js worker
 pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
+function wrapTextToWidth(line: string, maxWidth: number, font: any, fontSize: number): string[] {
+  if (!line.trim()) return [''];
+  const words = line.trim().split(/\s+/);
+  const wrapped: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    const candidate = current ? current + ' ' + word : word;
+    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+      current = candidate;
+      continue;
+    }
+
+    if (current) {
+      wrapped.push(current);
+      current = '';
+    }
+
+    if (font.widthOfTextAtSize(word, fontSize) <= maxWidth) {
+      current = word;
+      continue;
+    }
+
+    // Break unusually long tokens by Unicode code point rather than truncating them.
+    let segment = '';
+    for (const character of Array.from(word)) {
+      const next = segment + character;
+      if (segment && font.widthOfTextAtSize(next, fontSize) > maxWidth) {
+        wrapped.push(segment);
+        segment = character;
+      } else {
+        segment = next;
+      }
+    }
+    current = segment;
+  }
+
+  if (current) wrapped.push(current);
+  return wrapped;
+}
+
 export default function Edit({ user }: { user: User | null }) {
   useEffect(() => {
     logToolAccess('edit');
@@ -61,8 +102,26 @@ export default function Edit({ user }: { user: User | null }) {
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
-        const pageText = textContent.items.map((item: any) => item.str).join(' ');
-        fullText += pageText + '\n\n';
+        const rowGroups = new Map<number, any[]>();
+
+        (textContent.items as any[]).forEach((item) => {
+          if (typeof item.str !== 'string' || !item.str.trim() || !item.transform) return;
+          const y = Math.round(item.transform[5] / 3) * 3;
+          const row = rowGroups.get(y) || [];
+          row.push(item);
+          rowGroups.set(y, row);
+        });
+
+        // Rebuild approximate reading rows from PDF text coordinates.
+        const sortedRows = Array.from(rowGroups.entries()).sort((a, b) => b[0] - a[0]);
+        const pageLines = sortedRows.map(([, row]) =>
+          row.sort((a, b) => a.transform[4] - b.transform[4])
+            .map(item => item.str)
+            .join(' ')
+            .replace(/\\s+/g, ' ')
+            .trim()
+        );
+        fullText += pageLines.join('\n') + '\n\n';
       }
       
       setExtractedText(fullText.trim() || 'No readable text found in this PDF. It might be a scanned image.');
@@ -76,52 +135,59 @@ export default function Edit({ user }: { user: User | null }) {
   };
 
   const generateNewPdf = async () => {
-    if (!extractedText.trim()) return;
+    if (!file || !extractedText.trim()) return;
     setIsSaving(true);
     try {
+      // This utility exports the edited extracted text as a new document; it does not
+      // replace text in the original page layout or preserve original images/forms.
+      const sourcePdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+      const firstPage = await sourcePdf.getPage(1);
+      const viewport = firstPage.getViewport({ scale: 1 });
+      const width = Math.max(300, viewport.width);
+      const height = Math.max(400, viewport.height);
+
       const pdfDoc = await PDFDocument.create();
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      
-      // Basic text wrapping logic (simplified for demonstration)
-      const lines = extractedText.split('\n');
       const fontSize = 12;
-      const margin = 50;
-      const width = 600;
-      const height = 800;
-      const maxWidth = width - (margin * 2);
-      
+      const lineHeight = 18;
+      const margin = Math.min(50, width * 0.08, height * 0.08);
+      const maxWidth = Math.max(100, width - margin * 2);
       let page = pdfDoc.addPage([width, height]);
       let y = height - margin;
 
-      for (const line of lines) {
-        if (y < margin) {
-          page = pdfDoc.addPage([width, height]);
-          y = height - margin;
+      for (const sourceLine of extractedText.replace(/\r\n/g, '\n').split('\n')) {
+        const wrappedLines = wrapTextToWidth(sourceLine, maxWidth, font, fontSize);
+        for (const line of wrappedLines) {
+          if (y < margin + fontSize) {
+            page = pdfDoc.addPage([width, height]);
+            y = height - margin;
+          }
+          if (line) {
+            page.drawText(line, {
+              x: margin,
+              y,
+              size: fontSize,
+              font,
+              color: rgb(0, 0, 0),
+            });
+          }
+          y -= lineHeight;
         }
-        
-        // Very basic single-line drawing, ideally requires full wrapping algorithm
-        page.drawText(line.substring(0, 100), { // Truncating for safety in simple mode
-          x: margin,
-          y,
-          size: fontSize,
-          font,
-          color: rgb(0, 0, 0),
-        });
-        y -= fontSize * 1.5;
       }
 
       const pdfBytes = await pdfDoc.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       setResultUrl(URL.createObjectURL(blob));
-      
-      await saveToHistory(`edited_${file.name}`, blob, 'edit');
+
+      await saveToHistory('edited_' + file.name, blob, 'edit');
 
       if (user) {
         logActivity(user.uid, 'edit_pdf_text', {});
       }
+      toast.success('New text PDF generated. Original page layout is not preserved.');
     } catch (error) {
       console.error(error);
-      toast.error("Failed to generate new PDF.");
+      toast.error(error instanceof Error ? error.message : 'Failed to generate new PDF.');
     } finally {
       setIsSaving(false);
     }
@@ -135,7 +201,7 @@ export default function Edit({ user }: { user: User | null }) {
           <h1 className="text-3xl font-extrabold text-slate-900 dark:text-slate-200 mb-2 flex items-center gap-3">
             <FileText className="w-8 h-8 text-indigo-600 dark:text-indigo-400" /> Text Editor
           </h1>
-          <p className="text-slate-600 dark:text-slate-400">Extracts text from your PDF so you can edit it freely, then export it as a new PDF document.</p>
+          <p className="text-slate-600 dark:text-slate-400">Extract text, edit it, and export a reflowed text-only PDF. Original page layout, images, and forms are not preserved.</p>
         </div>
 
         {!file ? (
