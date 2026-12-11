@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import SEO from '../components/SEO';
 import { Combine, Upload, X, ArrowUp, ArrowDown, File as FileIcon, Loader2 } from 'lucide-react';
 import { PDFDocument } from 'pdf-lib';
@@ -48,17 +48,38 @@ export default function MergePdfs({ user }: { user: User | null }) {
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [resultName, setResultName] = useState<string>('merged.pdf');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+    };
+  }, [resultUrl]);
   
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const newFiles = Array.from(e.target.files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-      if (newFiles.length > 0) {
-        setFiles(prev => [...prev, ...newFiles.map(f => ({ id: Math.random().toString(36).substring(7), file: f }))]);
-        toast.success(`Added ${newFiles.length} file(s)`);
-      } else {
-        toast.error('Only PDF files are allowed.');
-      }
+    const selected = Array.from(e.target.files || []);
+    // Reset the input so the same PDF can be selected again after being removed.
+    e.target.value = '';
+    if (!selected.length) return;
+
+    const validFiles = selected.filter(file =>
+      file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+    );
+    const rejectedCount = selected.length - validFiles.length;
+    if (rejectedCount > 0) {
+      toast.error(rejectedCount + ' file(s) were skipped because they are not PDFs.');
+    }
+    if (validFiles.length) {
+      setFiles(prev => [
+        ...prev,
+        ...validFiles.map(file => ({
+          id: typeof crypto !== 'undefined' && 'randomUUID' in crypto
+            ? crypto.randomUUID()
+            : Math.random().toString(36).slice(2),
+          file
+        }))
+      ]);
+      toast.success('Added ' + validFiles.length + ' PDF file(s).');
     }
   };
 
@@ -92,40 +113,67 @@ export default function MergePdfs({ user }: { user: User | null }) {
     setIsProcessing(true);
     setProgress(0);
     setProgressLabel('Starting merge...');
+    setResultUrl(null);
+
     try {
       const mergedPdf = await PDFDocument.create();
+      let totalPages = 0;
 
       for (let i = 0; i < files.length; i++) {
         const item = files[i];
-        setProgress((i / files.length) * 100);
-        setProgressLabel(`Merging file ${i + 1} of ${files.length}...`);
-        const arrayBuffer = await item.file.arrayBuffer();
-        const pdfDoc = await PDFDocument.load(arrayBuffer);
-        const copiedPages = await mergedPdf.copyPages(pdfDoc, pdfDoc.getPageIndices());
-        copiedPages.forEach((page) => {
-          mergedPdf.addPage(page);
-        });
+        setProgress((i / files.length) * 90);
+        setProgressLabel('Reading ' + item.file.name + ' (' + (i + 1) + ' of ' + files.length + ')...');
+
+        let sourcePdf: PDFDocument;
+        try {
+          sourcePdf = await PDFDocument.load(await item.file.arrayBuffer());
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : 'Unsupported PDF structure.';
+          throw new Error('Could not open "' + item.file.name + '". It may be encrypted or damaged. ' + reason);
+        }
+
+        const pageIndices = sourcePdf.getPageIndices();
+        if (pageIndices.length === 0) {
+          throw new Error('"' + item.file.name + '" contains no pages.');
+        }
+
+        const copiedPages = await mergedPdf.copyPages(sourcePdf, pageIndices);
+        copiedPages.forEach(page => mergedPdf.addPage(page));
+        totalPages += copiedPages.length;
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
 
-      const pdfBytes = await mergedPdf.save();
+      if (totalPages === 0) throw new Error('No pages were found in the selected PDFs.');
+
+      setProgress(95);
+      setProgressLabel('Writing merged PDF...');
+      const pdfBytes = await mergedPdf.save({ useObjectStreams: true });
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const baseName = files[0].file.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*]/g, '_');
+      const newName = 'merged_' + baseName + '_and_' + (files.length - 1) + '_others.pdf';
       const url = URL.createObjectURL(blob);
-      setResultUrl(url);
-      
-      const newName = `merged_${files[0].file.name.replace('.pdf', '')}_and_${files.length - 1}_others.pdf`;
-      setResultName(newName);
 
-      await saveToHistory(newName, blob, 'merge');
-      if (user) {
-        logActivity(user.uid, 'merge_pdf', { fileCount: files.length });
+      setResultName(newName);
+      setResultUrl(url);
+      setProgress(100);
+
+      try {
+        await saveToHistory(newName, blob, 'merge');
+      } catch (historyError) {
+        console.warn('Merged PDF was created, but local history could not be updated.', historyError);
+        toast('Merged successfully; local history could not be saved.');
       }
-      
-      toast.success('PDFs merged successfully!');
+
+      if (user) {
+        logActivity(user.uid, 'merge_pdf', { fileCount: files.length, pageCount: totalPages });
+      }
+      toast.success('Merged ' + files.length + ' PDFs into ' + totalPages + ' pages.');
     } catch (error) {
       console.error('Error merging PDFs:', error);
-      toast.error('Failed to merge PDFs. One of the files might be corrupted or password protected.');
+      toast.error(error instanceof Error ? error.message : 'Failed to merge the selected PDFs.');
     } finally {
       setIsProcessing(false);
+      setProgressLabel('');
     }
   };
 
@@ -216,6 +264,8 @@ export default function MergePdfs({ user }: { user: User | null }) {
             onClick={() => {
               setResultUrl(null);
               setFiles([]);
+              setProgress(0);
+              if (fileInputRef.current) fileInputRef.current.value = '';
             }} 
             className="w-full py-4 bg-slate-100 dark:bg-slate-900 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-bold transition-colors"
           >
