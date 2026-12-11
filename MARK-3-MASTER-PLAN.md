@@ -666,3 +666,6 @@ Public exposure note:
 
 
 **First Pages CI correction:** Initial deployment workflow run `48763948522` correctly installed dependencies but the existing TypeScript compiler did not know Vite's `ImportMeta.env` type used by the Router basename. Added `src/vite-env.d.ts` with the standard `vite/client` reference before retrying the workflow. Do not bypass or disable the TypeScript validation gate.
+
+
+**Deployment environment adjustment:** The owner enabled Pages source successfully (the `configure-pages` step passed and the Pages artifact uploaded), but the first deploy job was rejected before a runner was assigned. The workflow now targets a separate `github-pages-feature` environment rather than reusing a potentially branch-restricted `github-pages` environment. The deployment action supports a custom environment name; the deployment remains limited to the feature branch and `dist` artifact.
