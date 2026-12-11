@@ -14,27 +14,47 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { saveToHistory } from '../lib/storage';
 
 function parsePageRange(rangeStr: string, totalPages: number): number[] {
-  if (!rangeStr || rangeStr.toLowerCase() === 'all') {
-    return Array.from({ length: totalPages }, (_, i) => i);
+  const normalized = rangeStr.trim().toLowerCase();
+  if (normalized === 'all') {
+    return Array.from({ length: totalPages }, (_, index) => index);
   }
-  const pages = new Set<number>();
-  const parts = rangeStr.split(',');
-  for (const part of parts) {
-    if (part.includes('-')) {
-      const [start, end] = part.split('-').map(Number);
-      if (!isNaN(start) && !isNaN(end)) {
-        for (let i = start; i <= end; i++) {
-          if (i > 0 && i <= totalPages) pages.add(i - 1);
-        }
+  if (!normalized) throw new Error('Enter page numbers or use "all".');
+
+  const pages: number[] = [];
+  const seen = new Set<number>();
+  const addPage = (pageNumber: number) => {
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > totalPages) {
+      throw new Error('Page ' + pageNumber + ' is outside this PDF. It has ' + totalPages + ' pages.');
+    }
+    const index = pageNumber - 1;
+    if (!seen.has(index)) {
+      seen.add(index);
+      pages.push(index);
+    }
+  };
+
+  for (const rawToken of normalized.split(',')) {
+    const token = rawToken.trim();
+    if (!token) throw new Error('The page range contains an empty item. Example: 1, 3-5.');
+
+    const rangeParts = token.split('-').map(part => part.trim());
+    if (rangeParts.length === 2 && rangeParts.every(part => /^[0-9]+$/.test(part))) {
+      const first = Number(rangeParts[0]);
+      const last = Number(rangeParts[1]);
+      if (first > last) throw new Error('Reversed ranges are not allowed: ' + token + '.');
+      if (last > totalPages) {
+        throw new Error('Page ' + last + ' is outside this PDF. It has ' + totalPages + ' pages.');
       }
+      for (let page = first; page <= last; page++) addPage(page);
+    } else if (/^[0-9]+$/.test(token)) {
+      addPage(Number(token));
     } else {
-      const num = Number(part);
-      if (!isNaN(num) && num > 0 && num <= totalPages) {
-        pages.add(num - 1);
-      }
+      throw new Error('Invalid page range item: "' + token + '". Use values such as 1, 3-5.');
     }
   }
-  return Array.from(pages);
+
+  if (!pages.length) throw new Error('No pages were selected.');
+  return pages;
 }
 
 export default function Watermark({ user }: { user: User | null }) {
@@ -65,12 +85,17 @@ export default function Watermark({ user }: { user: User | null }) {
   });
 
   const handleFileSelect = async (selectedFile: File) => {
-    setFile(selectedFile);
-    setResultUrl(null);
-    
-    const arrayBuffer = await selectedFile.arrayBuffer();
-    const pdfDoc = await PDFDocument.load(arrayBuffer);
-    setPageCount(pdfDoc.getPageCount());
+    try {
+      const arrayBuffer = await selectedFile.arrayBuffer();
+      const pdfDoc = await PDFDocument.load(arrayBuffer);
+      setFile(selectedFile);
+      setResultUrl(null);
+      setPageCount(pdfDoc.getPageCount());
+    } catch (error) {
+      console.error(error);
+      setFile(null);
+      toast.error('Could not open this PDF. It may be damaged, encrypted, or unsupported.');
+    }
   };
 
   const hexToRgbArray = (hex: string) => {
@@ -83,8 +108,8 @@ export default function Watermark({ user }: { user: User | null }) {
   };
 
   const handleWatermark = async () => {
-    if (!file || !text) {
-      toast.error("Please provide a file and watermark text");
+    if (!file || !text.trim()) {
+      toast.error("Please provide a PDF and watermark text.");
       return;
     }
     
@@ -95,8 +120,11 @@ export default function Watermark({ user }: { user: User | null }) {
       const pdfDoc = await PDFDocument.load(arrayBuffer);
       
       const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-      const pagesToWatermark = parsePageRange(pagesInput, pageCount);
-      
+      const actualPageCount = pdfDoc.getPageCount();
+      const pagesToWatermark = parsePageRange(pagesInput, actualPageCount);
+      if (!pagesToWatermark.length) throw new Error('No pages were selected for watermarking.');
+      const watermarkText = text.trim().replace(/\s+/g, ' ');
+
       const { r, g, b } = hexToRgbArray(colorHex);
       const color = rgb(r, g, b);
 
@@ -109,24 +137,31 @@ export default function Watermark({ user }: { user: User | null }) {
         if (pageIndex >= pages.length) continue;
         const page = pages[pageIndex];
         const { width, height } = page.getSize();
-        
-        const textWidth = font.widthOfTextAtSize(text, fontSize);
-        const textHeight = font.heightAtSize(fontSize);
-        
-        let x = 0;
-        let y = 0;
+        const padding = Math.min(30, width / 10, height / 10);
+        const availableWidth = Math.max(1, width - padding * 2);
+        const requestedFontSize = Math.max(10, Math.min(200, Math.floor(fontSize)));
+        const widthAtOnePoint = Math.max(1, font.widthOfTextAtSize(watermarkText, 1));
+        const fittingFontSize = availableWidth / widthAtOnePoint;
+        if (fittingFontSize < 6) {
+          throw new Error('Watermark text is too long to fit on this page. Please shorten the text.');
+        }
+        const effectiveFontSize = Math.min(requestedFontSize, fittingFontSize);
+        const textWidth = font.widthOfTextAtSize(watermarkText, effectiveFontSize);
+        const textHeight = font.heightAtSize(effectiveFontSize);
+
+        let x = padding;
+        let y = padding;
         let rotateAngle = 0;
-        const padding = 30;
 
         switch (position) {
           case 'top-left':
-            x = padding; y = height - textHeight - padding; break;
+            x = padding; y = Math.max(padding, height - textHeight - padding); break;
           case 'top-right':
-            x = width - textWidth - padding; y = height - textHeight - padding; break;
+            x = Math.max(padding, width - textWidth - padding); y = Math.max(padding, height - textHeight - padding); break;
           case 'bottom-left':
             x = padding; y = padding; break;
           case 'bottom-right':
-            x = width - textWidth - padding; y = padding; break;
+            x = Math.max(padding, width - textWidth - padding); y = padding; break;
           case 'center':
             x = (width - textWidth) / 2; y = (height - textHeight) / 2; break;
           case 'diagonal':
@@ -137,10 +172,10 @@ export default function Watermark({ user }: { user: User | null }) {
             break;
         }
 
-        page.drawText(text, {
+        page.drawText(watermarkText, {
           x,
           y,
-          size: fontSize,
+          size: effectiveFontSize,
           font,
           color,
           opacity,
@@ -168,7 +203,7 @@ export default function Watermark({ user }: { user: User | null }) {
       toast.success("Watermark added successfully!");
     } catch (error) {
       console.error(error);
-      toast.error("Failed to add watermark. Make sure the PDF isn't encrypted.");
+      toast.error(error instanceof Error ? error.message : 'Failed to add watermark. Check that the PDF is supported.');
     } finally {
       setIsProcessing(false);
     }
@@ -329,7 +364,7 @@ export default function Watermark({ user }: { user: User | null }) {
 
           <button
             onClick={handleWatermark}
-            disabled={isProcessing || !text}
+            disabled={isProcessing || !text.trim()}
             className="w-full flex justify-center items-center gap-2 px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-lg transition-all disabled:opacity-70"
           >
             {isProcessing ? (
