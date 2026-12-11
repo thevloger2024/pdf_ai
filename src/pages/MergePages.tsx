@@ -110,7 +110,7 @@ export default function MergePages({ user }: { user: User | null }) {
     const pages: number[] = [];
     const seen = new Set<number>();
     const addPage = (pageNumber: number) => {
-      if (pageNumber < 1 || pageNumber > totalPages) {
+      if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > totalPages) {
         throw new Error('Page ' + pageNumber + ' is outside this PDF. It has ' + totalPages + ' pages.');
       }
       const zeroBased = pageNumber - 1;
@@ -126,13 +126,10 @@ export default function MergePages({ user }: { user: User | null }) {
         throw new Error('The page range contains an empty item. Example: 1, 3-5.');
       }
 
-      const rangeMatch = token.match(/^(\\d+)\\s*-\\s*(\\d+)$/);
-      if (rangeMatch) {
-        const first = Number(rangeMatch[1]);
-        const last = Number(rangeMatch[2]);
-        if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first < 1 || last < 1) {
-          throw new Error('Page numbers must be positive whole numbers.');
-        }
+      const rangeParts = token.split('-').map(part => part.trim());
+      if (rangeParts.length === 2 && rangeParts.every(part => /^[0-9]+$/.test(part))) {
+        const first = Number(rangeParts[0]);
+        const last = Number(rangeParts[1]);
         if (first > last) {
           throw new Error('Reversed ranges are not allowed: ' + token + '. Use the smaller page first.');
         }
@@ -143,7 +140,7 @@ export default function MergePages({ user }: { user: User | null }) {
         continue;
       }
 
-      if (!/^\\d+$/.test(token)) {
+      if (!/^[0-9]+$/.test(token)) {
         throw new Error('Invalid page range item: "' + token + '". Use numbers and ranges such as 1, 3-5.');
       }
       addPage(Number(token));
