@@ -28,6 +28,13 @@ export default function Chunk({ user }: { user: User | null }) {
   const [resultUrls, setResultUrls] = useState<{url: string, name: string}[]>([]);
   const [zipUrl, setZipUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      resultUrls.forEach(result => URL.revokeObjectURL(result.url));
+      if (zipUrl) URL.revokeObjectURL(zipUrl);
+    };
+  }, [resultUrls, zipUrl]);
+
   useKeyboardShortcuts({
     onEscape: () => {
       setFile(null);
@@ -51,69 +58,104 @@ export default function Chunk({ user }: { user: User | null }) {
   });
 
   const loadPdf = async (selectedFile: File) => {
-    setFile(selectedFile);
     try {
-      const arrayBuffer = await selectedFile.arrayBuffer();
-      const pdfDoc = await PDFDocument.load(arrayBuffer);
-      setPageCount(pdfDoc.getPageCount());
-    } catch (e) {
-      console.error(e);
-      toast.error("Invalid PDF file");
+      const pdfDoc = await PDFDocument.load(await selectedFile.arrayBuffer());
+      const count = pdfDoc.getPageCount();
+      if (count < 1) throw new Error('The PDF contains no pages.');
+      setFile(selectedFile);
+      setPageCount(count);
+      setResultUrls([]);
+      setZipUrl(null);
+    } catch (error) {
+      console.error(error);
       setFile(null);
+      setPageCount(0);
+      toast.error('Could not open this PDF. It may be encrypted, damaged, or unsupported.');
     }
   };
 
   const handleChunk = async () => {
-    if (!file || pagesPerChunk < 1) return;
+    const chunkSize = Math.floor(Number(pagesPerChunk));
+    if (!file || !Number.isFinite(chunkSize) || chunkSize < 1) {
+      toast.error('Enter a valid number of pages per PDF block.');
+      return;
+    }
+
     setIsProcessing(true);
     setProgress(0);
     setProgressLabel('Loading PDF...');
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdfDoc = await PDFDocument.load(arrayBuffer);
-      const urls: {url: string, name: string}[] = [];
-      const zip = new JSZip();
-      
-      let startIdx = 0;
-      let chunkNum = 1;
+    setResultUrls([]);
+    setZipUrl(null);
 
-      while (startIdx < pageCount) {
-        setProgress((startIdx / pageCount) * 100);
-        setProgressLabel(`Creating chunk ${chunkNum}...`);
-        const endIdx = Math.min(startIdx + pagesPerChunk, pageCount);
-        const newPdf = await PDFDocument.create();
-        const indices = Array.from({length: endIdx - startIdx}, (_, i) => startIdx + i);
-        
-        const copiedPages = await newPdf.copyPages(pdfDoc, indices);
-        copiedPages.forEach(page => newPdf.addPage(page));
-        
-        const pdfBytes = await newPdf.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const chunkName = `${file.name.replace('.pdf', '')}_part${chunkNum}.pdf`;
-        urls.push({
-          url: URL.createObjectURL(blob),
-          name: chunkName
-        });
-        zip.file(chunkName, blob);
-        
-        startIdx = endIdx;
-        chunkNum++;
+    const createdUrls: string[] = [];
+    try {
+      const pdfDoc = await PDFDocument.load(await file.arrayBuffer());
+      const totalPages = pdfDoc.getPageCount();
+      if (totalPages < 1) throw new Error('The PDF contains no pages.');
+
+      const safeChunkSize = Math.min(chunkSize, totalPages);
+      const zip = new JSZip();
+      const generatedBlobs: { name: string; blob: Blob }[] = [];
+      const baseName = file.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*]/g, '_') || 'document';
+      const totalChunks = Math.ceil(totalPages / safeChunkSize);
+
+      for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+        const startIndex = chunkIndex * safeChunkSize;
+        const endIndex = Math.min(startIndex + safeChunkSize, totalPages);
+        setProgress((startIndex / totalPages) * 85);
+        setProgressLabel('Creating PDF block ' + (chunkIndex + 1) + ' of ' + totalChunks + '...');
+
+        const outputPdf = await PDFDocument.create();
+        const pageIndices = Array.from({ length: endIndex - startIndex }, (_, index) => startIndex + index);
+        const copiedPages = await outputPdf.copyPages(pdfDoc, pageIndices);
+        copiedPages.forEach(page => outputPdf.addPage(page));
+
+        const bytes = await outputPdf.save({ useObjectStreams: true });
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const name = baseName + '_part' + (chunkIndex + 1) + '.pdf';
+        generatedBlobs.push({ name, blob });
+        zip.file(name, blob);
+        await new Promise(resolve => setTimeout(resolve, 0));
       }
-      
-      setResultUrls(urls);
-      
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      setZipUrl(URL.createObjectURL(zipBlob));
-      await saveToHistory(`chunked_${file.name}.zip`, zipBlob, 'chunk');
+
+      setProgress(90);
+      setProgressLabel('Building download archive...');
+      const zipBlob = await zip.generateAsync(
+        { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+        metadata => {
+          setProgress(90 + metadata.percent * 0.1);
+        }
+      );
+
+      // Only publish the results after every PDF and the ZIP archive have been created.
+      const nextResults = generatedBlobs.map(item => {
+        const url = URL.createObjectURL(item.blob);
+        createdUrls.push(url);
+        return { url, name: item.name };
+      });
+      const nextZipUrl = URL.createObjectURL(zipBlob);
+      setResultUrls(nextResults);
+      setZipUrl(nextZipUrl);
+      setProgress(100);
+
+      try {
+        await saveToHistory('chunked_' + file.name + '.zip', zipBlob, 'chunk');
+      } catch (historyError) {
+        console.warn('Chunked files created, but local history could not be updated.', historyError);
+        toast('Files created; local history could not be saved.');
+      }
 
       if (user) {
-        logActivity(user.uid, 'chunk_pdf', { chunks: urls.length, pagesPerChunk });
+        logActivity(user.uid, 'chunk_pdf', { chunks: nextResults.length, pagesPerChunk: safeChunkSize, totalPages });
       }
+      toast.success('Created ' + totalChunks + ' PDF blocks and a ZIP archive.');
     } catch (error) {
+      createdUrls.forEach(url => URL.revokeObjectURL(url));
       console.error(error);
-      toast.error("Failed to chunk PDF");
+      toast.error(error instanceof Error ? error.message : 'Failed to chunk PDF.');
     } finally {
       setIsProcessing(false);
+      setProgressLabel('');
     }
   };
 
@@ -141,7 +183,7 @@ export default function Chunk({ user }: { user: User | null }) {
           <input 
             type="number" 
             value={pagesPerChunk} 
-            onChange={(e) => setPagesPerChunk(parseInt(e.target.value) || 1)}
+            onChange={(e) => setPagesPerChunk(Math.max(1, Math.min(pageCount || 1, Math.floor(Number(e.target.value) || 1))))}
             className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700/50 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all mb-4"
             min="1"
             max={pageCount}
@@ -159,6 +201,11 @@ export default function Chunk({ user }: { user: User | null }) {
             >
               {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Start Chunking'}
             </button>
+          {isProcessing && (
+            <div className="mt-6">
+              <ProgressBar progress={progress} label={progressLabel || 'Creating PDF blocks...'} />
+            </div>
+          )}
           </div>
         </motion.div>
       ) : (
@@ -189,7 +236,7 @@ export default function Chunk({ user }: { user: User | null }) {
 
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             {zipUrl && (
-              <a href={zipUrl} onClick={() => toast.success('Downloaded archive successfully!')} download={`chunked_${file?.name}.zip`} className="flex-1 max-w-[250px] px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
+              <a href={zipUrl} onClick={() => toast.success('Downloaded archive successfully!')} download={`chunked_${file?.name.replace(/\.pdf$/i, '')}.zip`} className="flex-1 max-w-[250px] px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium transition-colors flex justify-center items-center gap-2">
                 <Download className="w-5 h-5" /> Download All (.zip)
               </a>
             )}

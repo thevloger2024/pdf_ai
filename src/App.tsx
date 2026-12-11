@@ -231,7 +231,7 @@ export default function App() {
   }, []);
 
   return (
-    <Router>
+    <Router basename={import.meta.env.BASE_URL}>
       <LanguageProvider>
       <Toaster position="top-right" />
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}

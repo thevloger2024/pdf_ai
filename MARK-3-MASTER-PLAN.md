@@ -516,3 +516,153 @@ These are benchmark examples, not a commitment to implement every Sejda product 
 
 The Sejda online editor documents adding and editing text, images, hyperlinks, shapes, form fields, fill/sign, find/replace, whiteout and annotations. Its tool catalogue also lists split by bookmarks/size/text, OCR, deskew, repair, metadata, flatten, redact, crop, rotate, flip, grayscale and workflow automation. The PDF AI implementation must independently validate feasibility and privacy rather than assume these capabilities are available in its current dependency stack.
 
+### 12.7 Implementation log — first reliability pass
+
+**Work branch:** `feat/mark3-sejda-tool-reliability`  
+**Base:** Sejda benchmark documentation branch; no production branch changes.
+
+The following targeted source changes have been committed to this feature branch:
+
+| File | Change | Verification state |
+|---|---|---|
+| `src/pages/SplitText.tsx` | Generate Download All ZIP from real output Blobs before showing results; use Papa Parse for quoted/multiline CSV records; produce actual XLSX parts from the first worksheet for Excel mode; repeat the first row as a header; clean up generated object URLs. | Source updated; build and browser tests not yet run. |
+| `src/pages/BatchRename.tsx` | Sanitize ZIP entry names, prevent path-like names, make duplicate output names unique case-insensitively, and re-check uniqueness at archive creation. | Source updated; build and browser tests not yet run. |
+| `src/pages/MergePages.tsx` | Strictly reject malformed, reversed, empty and out-of-range ranges; preserve the page order provided by the user; show the specific validation error. | Source updated; build and browser tests not yet run. |
+| `src/pages/Watermark.tsx` | Strict page-range validation, robust invalid-PDF handling, whitespace-normalized watermark text, and font-size fitting to available page width. | Source updated; build and browser tests not yet run. |
+| `src/pages/Edit.tsx` | Reconstruct approximate text rows using PDF coordinates and wrap long text onto additional pages rather than truncating after 100 characters. The output remains a reflowed text-only PDF, not an original-layout editor. | Source updated; build and browser tests not yet run. |
+
+**Important:** These are committed source edits, not yet confirmed working releases. No `npm ci`, `npm run lint`, `npm run build`, unit test, browser workflow, or live production deployment was executed during this pass. Do not merge or describe these changes as production-ready until the build and manual acceptance checks pass.
+
+Required next verification:
+1. Install dependencies from the committed lockfile in a clean environment.
+2. Run `npm run lint` and `npm run build`.
+3. Test CSV files containing quoted commas and embedded newlines; split a multi-sheet workbook and confirm the documented first-sheet behavior; open every generated XLSX and ZIP.
+4. Test duplicate/case-colliding/unsafe rename names and verify every file is present in the ZIP.
+5. Test page ranges such as `1, 3-5`, `5-2`, `1,,3`, `0`, and a range beyond the PDF page count; verify requested page order.
+6. Test watermark ranges and narrow/wide page dimensions; verify no invalid range produces an unchanged “successful” output.
+7. Test long text wrapping across multiple generated pages; verify the text remains readable and the UI continues to explain that original PDF layout is not preserved.
+8. Review the Netlify deploy preview before any merge to `main`.
+
+
+
+### 12.8 Lockfile repair and automated verification
+
+**Verification commit:** `9344734e353707171ce8c172323cdfa53c0d7c6b`  
+**One-time workflow run:** [GitHub Actions run 48753186475](https://github.com/thevloger2024/pdf_ai/actions/runs/48753186475).
+
+The feature branch initially failed `npm ci` because `package.json` declared `docx` and `marked`, but the committed `package-lock.json` did not include those direct dependencies or all platform/optional package lock entries required by the dependency tree. The lockfile was regenerated from the declared package manifest and committed to the feature branch.
+
+**Automated verification on the updated feature branch:**
+- `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`: passed.
+- `npm ci --no-audit --no-fund`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed.
+
+The one-time workflow file `.github/workflows/mark3-one-time-lock-repair.yml` is temporary scaffolding and must be removed after verification. Keep the repaired `package-lock.json`; do not regenerate it by hand. The Firebase PR workflow may still require approval or a separate preview check, and no live Netlify production deployment has been performed.
+
+### 12.9 Second reliability pass — merge, split, chunk and compression
+
+**Code branch:** `feat/mark3-sejda-tool-reliability`  
+**Latest application-code validation:** [GitHub Actions run 48754225499](https://github.com/thevloger2024/pdf_ai/actions/runs/48754225499).  
+**Repaired lockfile commit:** `a440288bce922f9d411bb918c28ab41ce35e19ed`.
+
+| File | Change | Verification |
+|---|---|---|
+| `src/pages/MergePdfs.tsx` | Re-selectable file input, per-file encrypted/damaged PDF errors, zero-page validation, total-page activity metadata, safe output naming, live progress and object-URL cleanup. A local-history failure no longer discards the generated PDF. | Node 24 automated lint/build pass; manual PDF samples not yet run. |
+| `src/pages/SplitPdf.tsx` | Adds two output modes: selected pages as one combined PDF, or each selected page as an individual PDF inside a ZIP. Respects the user's drag-reordered page order, uses correct output filenames for keyboard download, cleans object URLs and shows progress. | Node 24 automated lint/build pass; manual page-order/ZIP inspection not yet run. |
+| `src/pages/Chunk.tsx` | Validates source PDF and chunk size, creates every output PDF and the ZIP before publishing results, uses safer names, cleans generated URLs, and reports progress. | Node 24 automated lint/build pass; ZIP contents not yet manually inspected. |
+| `src/pages/Compress.tsx` | Preserves original PDF page dimensions while downsampling embedded page images; caps canvas dimensions and pixel budget per page; releases canvas memory; fails on missing/failed image encoding instead of silently omitting a page; explains lossy compression and warns when output is not smaller; displays progress. | Node 24 automated lint/build pass; visual quality comparison and selectable-text check remain manual acceptance tests. |
+| `src/pages/SplitText.tsx`, `BatchRename.tsx`, `MergePages.tsx`, `Watermark.tsx`, `Edit.tsx` | Changes from the first reliability pass remain part of this branch; see §12.7. | Same automated build gate applies. |
+
+### 12.10 Final automated verification for this branch snapshot
+
+**Run:** `48754225499`  
+**Lockfile commit produced by the run:** `a440288bce922f9d411bb918c28ab41ce35e19ed`  
+**Toolchain used:** Node.js 24 with its npm version.
+
+All steps completed successfully:
+- `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`
+- `npm ci --no-audit --no-fund`
+- `npm run lint`
+- `npm run build`
+
+The regenerated npm lockfile includes all platform-specific optional dependency entries that were missing from the older lockfile. This resolves the `npm ci` lockfile mismatch observed by GitHub Actions.
+
+**Scope of verification:** this proves dependency installation, TypeScript validation and Vite production compilation. It does not prove full browser behavior, visual quality, correct output on every PDF type, encrypted-file compatibility or large-file performance. Those require real sample PDFs and manual workflow acceptance tests. There is still no automated `test` script in `package.json`.
+
+The temporary workflow `.github/workflows/mark3-one-time-lock-repair.yml` is verification scaffolding only and must not remain in the project. Keep the updated `package-lock.json`. The Firebase PR workflow has a separate `action_required` status on the bot-updated PR head; do not describe that workflow as passing until GitHub allows it to execute.
+
+
+
+### 12.11 Google AI Studio GitHub import and two-way sync
+
+**Canonical repository:** `https://github.com/thevloger2024/pdf_ai`  
+**Branch to import for the latest work:** `feat/mark3-sejda-tool-reliability`  
+**Default branch:** `main`  
+**Repository visibility at documentation time:** public.  
+**Important:** Do not create a second repository, rename this repository, delete it, force-push it, or merge the feature branch merely to make AI Studio connect.
+
+Google AI Studio's supported workflow is:
+1. Open Google AI Studio Build mode: `https://aistudio.google.com/apps`.
+2. In the prompt input area, choose **Add files (+) → Import from GitHub**.
+3. Authorize the official Google AI Studio GitHub App when prompted.
+4. Select `thevloger2024/pdf_ai`. Choose `feat/mark3-sejda-tool-reliability` as the branch when the importer offers branch selection. Do not select `main` for this work-in-progress snapshot because the newest reliability work is on the feature branch.
+5. After import, open the app's **Settings → GitHub** tab and confirm that the existing repository/branch is linked for two-way sync. Use **Pull** before starting to edit if GitHub has newer commits.
+6. Before any AI Studio push, review the file/commit diff and verify it targets `thevloger2024/pdf_ai` and the intended feature branch. Never let AI Studio create a replacement repository for this project.
+
+GitHub authorization troubleshooting:
+- Open GitHub **Settings → Applications → Installed GitHub Apps → Google AI Studio → Configure**. Under repository access, grant Google AI Studio access to `thevloger2024/pdf_ai` (or use All repositories only if the owner explicitly prefers that), then save.
+- Return to AI Studio and refresh the Build project. Try **Import from GitHub** again.
+- If Google AI Studio opens its already-installed-app settings page but still loops back to “Connect to GitHub”, Google AI Developers Forum support guidance describes uninstalling the Google AI Studio GitHub App and then starting **Import from GitHub → Sign in to GitHub to continue** to reinstall and reauthorize it. This is a last-resort account-authorization reset: first download a ZIP backup of any AI Studio-only/unpushed work. Uninstalling the GitHub App does not delete this repository or its commit history, but do not disconnect or discard the AI Studio project itself.
+- If an older AI Studio workspace was already disconnected and now only shows **Create new repository**, current forum guidance says that workspace may not restore its old repo binding. Back up any unpushed workspace work, then use a fresh **Import from GitHub** workspace for this existing repo; do not rename/delete the canonical repo as a workaround.
+
+**Current handoff boundary:** ChatGPT can update and validate the GitHub repository, but cannot complete the user's Google OAuth/install/permission consent inside their signed-in Google AI Studio browser session. The first-time authorization must be completed by the repository owner in the Google/GitHub UI. No AI Studio sync has been confirmed until the GitHub tab visibly reports the linked repository and branch.
+
+**Original deployment pause (superseded):** The owner later explicitly authorized GitHub Pages deployment on 2026-12-11 at 10:26 UTC after changing the repository to public. Netlify remains paused; Firebase live deployment remains manual and is not part of this deployment.
+
+
+### 12.12 Development-only hosting controls — December 11, 2026
+
+The user requested that development continue without Netlify, Firebase Hosting or GitHub Pages production deployment until the PDF tool acceptance tests are complete.
+
+Changes made on `feat/mark3-sejda-tool-reliability`:
+- `.github/workflows/firebase-hosting-pull-request.yml` is now a build-only validation workflow. It runs on feature-branch pushes and pull requests, using `npm ci`, `npm run lint` and `npm run build`. It does not publish a Firebase preview.
+- `.github/workflows/firebase-hosting-merge.yml` now uses `workflow_dispatch` only. A future live Firebase deployment therefore requires an explicit manual workflow run.
+- Draft PR #3 was closed without merging to stop new Netlify PR deploy-preview requests. The feature branch and all commits remain intact and can be imported by Google AI Studio.
+- The branch remains the active development source; `main` is not the current AI Studio import target.
+
+**CI follow-up:** Runs `48755355019` and `48755362202` were started by the workflow changes; record their final status after completion. Previous Node 24 run `48754225499` successfully ran lockfile regeneration, `npm ci`, `npm run lint` and `npm run build`.
+
+**Netlify boundary:** No Netlify Agent Runner or deployment action is to be started. The PR close prevents further PR-driven previews, but it cannot cancel any preview deploy request that Netlify had already accepted from earlier commits. Such existing previews are not production publishes. Do not merge/reopen the PR while Netlify is paused.
+
+**Updated owner authorization (2026-12-11 10:26 UTC):** The owner changed this repository to public and explicitly authorized deploying the active feature branch to GitHub Pages. Keep PR #3 closed/unmerged, do not deploy Netlify or Firebase, and do not merge into `main` as part of this hosting switch. GitHub Pages is the selected static hosting target for the current feature branch.
+
+
+### 12.13 GitHub Pages deployment — December 11, 2026
+
+**Owner authorization:** The owner confirmed the repository was changed to public and explicitly requested deployment to GitHub Pages.
+**Repository:** `thevloger2024/pdf_ai` (public; verified through GitHub repository metadata).
+**Deployment source branch:** `feat/mark3-sejda-tool-reliability`.
+**Expected project-site URL:** `https://thevloger2024.github.io/pdf_ai/`.
+**Scope:** Publish the static Vite build only. Do not merge this branch into `main`, reopen PR #3, or trigger Netlify/Firebase hosting.
+
+Deployment-specific compatibility changes:
+- `vite.config.ts` uses `/pdf_ai/` as the Vite base only when `GITHUB_PAGES=true`; local development and the existing Firebase root deployment retain `/`.
+- The PWA manifest icon path follows the selected Vite base.
+- `src/App.tsx` supplies Vite's `BASE_URL` as React Router's `basename`, so client-side routes operate below the repository project path.
+- The Pages workflow copies the built `index.html` to `404.html` to support direct navigation and refreshes on client-side routes, and creates `.nojekyll`.
+- `.github/workflows/github-pages.yml` runs `npm ci`, TypeScript lint, and the Vite build before uploading/deploying the `dist` artifact. It deploys on pushes to this feature branch and supports manual workflow dispatch.
+
+One-time GitHub repository setting:
+- Under repository **Settings → Pages → Build and deployment → Source**, select **GitHub Actions**. GitHub's `configure-pages` action does not self-enable this setting with the default repository `GITHUB_TOKEN`; it requires a separately granted administration token for automatic enablement. If the first workflow fails at the Pages setup step, select GitHub Actions in Settings → Pages, then rerun the workflow.
+
+Firebase Authentication caveat:
+- The GitHub Pages host is `thevloger2024.github.io`. Google sign-in will require that hostname to be added under Firebase Console → Authentication → Settings → Authorized domains. The static site can load before this is done, but sign-in may report `auth/unauthorized-domain` until the domain is authorized.
+- No Firebase app IDs, Firestore rules, login code or authentication settings are changed by this Pages setup.
+
+Public exposure note:
+- GitHub Pages content is publicly accessible. Do not deploy secrets, private source documents, service-account JSON, or private API keys in the static artifact. Firebase web client configuration is not a private server credential; Firestore security depends on correct rules and backend authorization.
+- This workflow uses only the Vite `dist` output, not the repository root, so project documentation and development files are not copied into the hosted artifact.
+
+
+**First Pages CI correction:** Initial deployment workflow run `48763948522` correctly installed dependencies but the existing TypeScript compiler did not know Vite's `ImportMeta.env` type used by the Router basename. Added `src/vite-env.d.ts` with the standard `vite/client` reference before retrying the workflow. Do not bypass or disable the TypeScript validation gate.
