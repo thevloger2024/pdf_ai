@@ -1,18 +1,14 @@
 name: Deploy Firestore Rules
 
+# Manual only — requires repo secret:
+# FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653
+# (Firebase Console → Project settings → Service accounts → Generate new private key)
+# Until that secret is present, do NOT enable push triggers or every main push will fail.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'firestore.rules'
-      - 'firebase.json'
-      - '.github/workflows/firebase-rules.yml'
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   deploy_rules:
@@ -20,6 +16,17 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Verify Firebase service account secret
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::Secret FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 is missing or empty."
+            echo "Add it under Settings → Secrets and variables → Actions, then re-run this workflow."
+            echo "Meanwhile publish rules from Firebase Console → Firestore → Rules."
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
