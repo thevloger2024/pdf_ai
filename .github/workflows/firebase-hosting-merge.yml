@@ -12,15 +12,42 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Verify Firebase service account secret
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Required Firebase service-account secret is missing or empty."
+            echo "Add FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 under Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Run TypeScript checks
+        run: npm run lint
+
       - name: Build application
         run: npm run build
+
+      # Firebase Hosting serves the dist folder as public static files.
+      # The build also creates a Node/Express server bundle for non-static targets.
+      # Never publish that server-only bundle as a public downloadable asset.
+      - name: Prepare and verify static Firebase Hosting output
+        run: |
+          rm -f dist/server.cjs dist/server.cjs.map
+          test -s dist/index.html
+          test ! -e dist/server.cjs
+          test ! -e dist/server.cjs.map
+
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
