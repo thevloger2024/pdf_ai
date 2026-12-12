@@ -209,6 +209,9 @@ function Layout({ children, user, loading }: { children: React.ReactNode, user: 
             <Link to="/privacy" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
               <Lock className="w-4 h-4" /> Privacy Policy
             </Link>
+            <Link to="/terms" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
+              <FileText className="w-4 h-4" /> Terms of Use
+            </Link>
             <Link to="/contact" className="flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
               <Phone className="w-4 h-4" /> Contact
             </Link>
@@ -314,7 +317,8 @@ export default function App() {
                 <Route path="/developer" element={<Developer />} />
                 <Route path="/about" element={<StaticPage title="About Us" content="Welcome to PDF AI. The ultimate tool for processing PDFs quickly, securely, and seamlessly directly in your browser." />} />
                 <Route path="/privacy" element={<StaticPage title="Privacy Policy" content="Your privacy is paramount. Most of our tools run directly in your browser meaning your files never leave your device unless using our AI or encryption features. Files uploaded for processing are deleted immediately." />} />
-                <Route path="/contact" element={<StaticPage title="Contact Us" content="Need help? Contact our admin at thevloger2024@gmail.com." />} />
+                <Route path="/terms" element={<StaticPage title="Terms of Use" content="These terms apply when you use PDF AI." />} />
+                <Route path="/contact" element={<StaticPage title="Contact Us" content="Need help? Contact the PDF AI team." />} />
               </Routes>
             </Suspense>
           </Layout>
@@ -324,4 +328,3 @@ export default function App() {
     </ErrorBoundary>
   );
 }
-
