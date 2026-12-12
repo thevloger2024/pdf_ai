@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://updatestudents-in.web.app/sitemap.xml
+# Keep account and admin pages out of general crawl discovery.
+Disallow: /admin
+Disallow: /profile
+
+Sitemap: https://pdfaif.netlify.app/sitemap.xml
