@@ -1,0 +1,4 @@
+# PDF AI AdSense seller record.
+# Replace this comment with the exact line copied from the AdSense account
+# after the publisher ID is confirmed. Do not publish a guessed publisher ID.
+# Expected format: google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0

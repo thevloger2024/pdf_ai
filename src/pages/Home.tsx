@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SEO from '../components/SEO';
+import AdSlot from '../components/AdSlot';
 import {
   ArrowRight,
   RefreshCw,
@@ -154,8 +155,8 @@ export default function Home({ user: _user }: HomeProps) {
   return (
     <div className="w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 flex flex-col min-h-screen">
       <SEO
-        title="PDF AI — Complete Online PDF Suite (49 Free PDF Tools)"
-        description="Edit, sign, merge, split, compress, crop, resize, N-up, OCR, deskew, repair, protect, unlock, redact, compare, and convert PDFs directly in your browser."
+        title="PDF AI — Complete Online PDF Suite"
+        description="Edit, sign, merge, split, compress, crop, resize, OCR, repair, protect, unlock, redact, compare and convert PDF files with PDF AI."
       />
 
       {/* Focused Productivity Hero */}
@@ -169,7 +170,7 @@ export default function Home({ user: _user }: HomeProps) {
         </h1>
 
         <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-7 leading-relaxed">
-          Edit, sign, fill forms, merge, split, compress, N-up, Bates number, OCR, protect, unlock, and convert PDF files with fast client-side and server-hardened processing.
+          Edit, sign, fill forms, merge, split, compress, OCR, protect, unlock, and convert PDF files with fast client-side and server-assisted processing.
         </p>
 
         {/* Primary Action Row */}
@@ -197,26 +198,28 @@ export default function Home({ user: _user }: HomeProps) {
           </button>
         </div>
 
-        {/* Clean Trust Strip */}
+        {/* Processing and privacy information */}
         <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Private processing
+            Local processing where supported
           </span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            No file retention
+            Clear browser history anytime
           </span>
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            Instant sample PDF testing on every tool
+            AI Assistant sends extracted text to Gemini
           </span>
         </div>
       </section>
 
-      {/* Complete Sejda-Equivalent PDF Tools Catalog */}
+      <AdSlot placement="homeAfterHero" />
+
+      {/* Complete PDF Tools Catalog */}
       <section id="pdf-tools-catalog" className="w-full min-w-0 mb-14 flex-1">
         {/* Toolbar: Heading + Search */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800 mb-5">
@@ -332,6 +335,8 @@ export default function Home({ user: _user }: HomeProps) {
         )}
       </section>
 
+      <AdSlot placement="homeAfterTools" />
+
       {/* Secondary Universal Converter & Extended Utility Tools */}
       <section className="mb-14 pt-8 border-t border-slate-200 dark:border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
@@ -401,13 +406,8 @@ export default function Home({ user: _user }: HomeProps) {
                 const cardBody = (
                   <>
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div className={`w-9 h-9 rounded-lg ${tool.bgColor} flex items-center justify-center shrink-0`}>
-                          <Icon className={`w-4 h-4 ${tool.color}`} />
-                        </div>
-                        <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                          {tool.sourceFormats[0]} → {tool.targetFormats[0]}
-                        </span>
+                      <div className={`w-9 h-9 rounded-lg ${tool.bgColor} flex items-center justify-center shrink-0 mb-3`}>
+                        <Icon className={`w-4 h-4 ${tool.color}`} />
                       </div>
                       <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors mb-1">
                         {tool.name}
