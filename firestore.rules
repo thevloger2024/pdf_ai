@@ -36,7 +36,7 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // Entity validators (anti-update-gap blueprints)
+    // Entity validators
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'role', 'lastLogin'])
         && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'lastLogin'])
@@ -69,6 +69,38 @@ service cloud.firestore {
         && (!('convert' in data) || (data.convert is int && data.convert >= 0));
     }
 
+    // Strict +1 increment check for non-admin tool usage counters.
+    // Prevents arbitrary value setting / inflation by regular users.
+    function isSingleToolStatIncrement() {
+      let changed = incoming().diff(existing()).affectedKeys();
+      return changed.size() == 1
+        && (
+          (changed.hasOnly(['pdf']) && incoming().pdf == existing().get('pdf', 0) + 1) ||
+          (changed.hasOnly(['compress']) && incoming().compress == existing().get('compress', 0) + 1) ||
+          (changed.hasOnly(['merge']) && incoming().merge == existing().get('merge', 0) + 1) ||
+          (changed.hasOnly(['split']) && incoming().split == existing().get('split', 0) + 1) ||
+          (changed.hasOnly(['chunk']) && incoming().chunk == existing().get('chunk', 0) + 1) ||
+          (changed.hasOnly(['edit']) && incoming().edit == existing().get('edit', 0) + 1) ||
+          (changed.hasOnly(['watermark']) && incoming().watermark == existing().get('watermark', 0) + 1) ||
+          (changed.hasOnly(['convert']) && incoming().convert == existing().get('convert', 0) + 1)
+        );
+    }
+
+    // On first create, only allow a single key with value 1 (matches client increment(1) on missing doc)
+    function isInitialToolStatCreate() {
+      return incoming().keys().size() == 1
+        && (
+          (incoming().keys().hasOnly(['pdf']) && incoming().pdf == 1) ||
+          (incoming().keys().hasOnly(['compress']) && incoming().compress == 1) ||
+          (incoming().keys().hasOnly(['merge']) && incoming().merge == 1) ||
+          (incoming().keys().hasOnly(['split']) && incoming().split == 1) ||
+          (incoming().keys().hasOnly(['chunk']) && incoming().chunk == 1) ||
+          (incoming().keys().hasOnly(['edit']) && incoming().edit == 1) ||
+          (incoming().keys().hasOnly(['watermark']) && incoming().watermark == 1) ||
+          (incoming().keys().hasOnly(['convert']) && incoming().convert == 1)
+        );
+    }
+
     function isValidSiteSettings(data) {
       return data.keys().hasOnly(['name', 'role', 'bio', 'imageUrl', 'skills', 'socialLinks'])
         && (!('name' in data) || (data.name is string && data.name.size() <= 120))
@@ -79,7 +111,7 @@ service cloud.firestore {
         && (!('socialLinks' in data) || (data.socialLinks is map && data.socialLinks.keys().size() <= 10));
     }
 
-    // Collection: /users/{userId} (PII strictly restricted to owner or verified admin)
+    // Collection: /users/{userId}
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
@@ -114,20 +146,26 @@ service cloud.firestore {
     }
 
     // Collection: /stats/{statId}
+    // Design: public tool-usage counters that any verified user may increment by exactly +1.
+    // Admin can freely set values. Arbitrary large writes by normal users are blocked.
     match /stats/{statId} {
       allow get, list: if isAdmin();
+
       allow create: if isVerifiedUser()
         && isValidId(statId)
         && statId == 'toolUsage'
-        && isValidToolUsageStats(incoming());
+        && isValidToolUsageStats(incoming())
+        && (isAdmin() || isInitialToolStatCreate());
+
       allow update: if isVerifiedUser()
         && isValidId(statId)
         && statId == 'toolUsage'
         && isValidToolUsageStats(incoming())
         && (
           isAdmin()
-          || incoming().diff(existing()).affectedKeys().hasOnly(['pdf', 'compress', 'merge', 'split', 'chunk', 'edit', 'watermark', 'convert'])
+          || isSingleToolStatIncrement()
         );
+
       allow delete: if isValidId(statId) && isAdmin();
     }
 
