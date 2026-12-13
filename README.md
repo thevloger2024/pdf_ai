@@ -18,3 +18,6 @@ View your app in AI Studio: https://ai.studio/apps/7761470c-3409-40d6-9834-e02a0
 2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
 3. Run the app:
    `npm run dev`
+
+## Project safety
+Read [PROJECT_SAFETY_RULES.md](PROJECT_SAFETY_RULES.md) and [AGENTS.md](AGENTS.md) before changing this application. All work must preserve existing PDF tools, login/data and hosting workflows.
