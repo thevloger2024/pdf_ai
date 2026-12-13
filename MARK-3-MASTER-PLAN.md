@@ -741,3 +741,43 @@ Public exposure note:
 - The previous Firestore-rules workflow also failed because the Google auth action did not receive a service-account JSON input. That workflow is not changed here.
 - No new Firebase Hosting deployment was run from this conversation, and the live domain has not been confirmed. Do not claim `https://pdfai.web.app` is live until a successful GitHub Actions deployment and an external page-load check are recorded.
 - Login/auth source, Firebase client config, Firestore rules/database, user documents, and the existing production site have not been changed by this task.
+
+
+---
+
+## 13. Firebase Hosting production setup — `pdfai.web.app` (December 13, 2026)
+
+**Owner request:** Deploy MARK 3 (PDF AI) to Firebase Hosting at `https://pdfai.web.app`. This section supersedes the earlier Section 12.14 statement that Firebase production deployment remains manual-only.
+
+### 13.1 Correct Firebase project and site
+
+- Canonical repository: `thevloger2024/pdf_ai`, branch: `main`.
+- The checked-in `firebase-applet-config.json` sets the Firebase Web App `projectId` to `tera-rookery-r98sv`. Hosting must use this same project so the existing Firebase Authentication app and Firestore resources remain in the same Firebase project.
+- `firestoreDatabaseId` is the app's explicitly selected Firestore database ID (`ai-studio-7761470c-3409-40d6-9834-e02a01b2b653`); it is not the Firebase project ID.
+- Requested Hosting site ID: `pdfai`; intended Firebase-provisioned URL: `https://pdfai.web.app`.
+- Firebase Hosting site IDs are globally unique. The workflow checks the target project for the site and attempts to create it when absent. If Firebase reports that the ID is already owned elsewhere, select a different available ID only after the owner approves it.
+
+### 13.2 Repository configuration committed
+
+- `firebase.json` now assigns the Hosting deploy target `pdfai` while preserving `public: dist`, the SPA `index.html` rewrite, and the Firestore rules file reference.
+- New `.firebaserc` selects project `tera-rookery-r98sv` and maps the `pdfai` target to Hosting site `pdfai`.
+- `.github/workflows/firebase-hosting-merge.yml` now runs on pushes to `main` and manual dispatch. It installs dependencies, runs TypeScript checks, builds the app, removes the server-only `dist/server.cjs` bundle and source map, verifies `dist/index.html`, provisions the Hosting site if needed, and deploys only the `pdfai` Hosting target to the live channel.
+- The workflow uses the existing secret name `FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653`. The service account must be valid for project `tera-rookery-r98sv` and have Firebase Hosting Admin plus the required project/API permissions. Firebase Authentication Admin is needed if the deployment tooling must add an Auth authorized domain.
+
+### 13.3 Explicitly preserved
+
+- No changes to `firebase-applet-config.json`, `src/lib/firebase.ts`, `src/App.tsx`, Google sign-in code, Auth persistence, OAuth client settings, Firestore rules, Firestore database ID, user documents, or Storage configuration.
+- Deployment is limited to Firebase Hosting (`hosting:pdfai`); it does not deploy Firestore rules, Functions, or Storage rules.
+- The build output is static-only. The Node/Express server bundle is removed before Hosting upload and must never be exposed as a public downloadable file.
+- Existing Netlify and GitHub Pages configuration has not been deleted or disabled by this change.
+
+### 13.4 Authentication release check
+
+After the Hosting site exists, verify that `pdfai.web.app` is listed in Firebase Console → Authentication → Settings → Authorized domains for `tera-rookery-r98sv`. Add `pdfai.web.app` if Firebase has not added it automatically. Do not change the app's `authDomain` or OAuth/login implementation as part of this hosting migration. Test Google sign-in and sign-out on the new host before announcing the migration as fully verified.
+
+### 13.5 Verification and deployment status
+
+- Earlier GitHub Pages main-branch checks completed successfully, but that is not proof that this Firebase workflow or live Hosting release succeeded.
+- The older Firebase Hosting run failed at `npm ci` because the committed `package-lock.json` was out of sync with `package.json`. The new workflow uses `npm install --no-audit --no-fund` (also used by the passing main-branch Pages build) while the lockfile is reconciled separately.
+- A deployment is successful only after the new Firebase Hosting workflow reports a successful build, site provisioning/check, and live deployment. Then verify `https://pdfai.web.app`, direct-route refresh, file-tool smoke tests, and Google sign-in.
+- If the workflow fails because the secret is missing, invalid, or lacks access, update the existing GitHub Actions secret with a service-account key granted the required permissions on `tera-rookery-r98sv`; never paste the JSON key into repository files or chat.
