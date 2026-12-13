@@ -32,3 +32,14 @@ This file records material repository changes made by AI agents and the owner-ap
 - **Preserved:** `firebase-applet-config.json`, `src/lib/firebase.ts`, `src/App.tsx`, login/Auth persistence, OAuth settings, Firestore database ID/rules, user data, app features, Netlify configuration, and GitHub Pages configuration.
 - **Release verification:** Firebase workflow run `49075988565` failed at the secret-presence check because `FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653` is missing or empty in GitHub Actions. Therefore dependency install, lint, build, site creation, and deploy did not run. No successful Firebase Hosting release is claimed.
 - **Required owner action:** add a valid service-account JSON key as the named GitHub Actions repository secret, with suitable permissions on `tera-rookery-r98sv`. Then rerun the Firebase workflow and verify `pdfai.web.app` plus Google sign-in. Never put the JSON key in source control or chat.
+
+
+## 2026-12-13 — ChatGPT — Reconcile final Firebase Hosting workflow
+
+- **Reason:** Review found that the previous Hosting action used an unsupported `siteId` input, and the Hosting project ID needed to match the already-checked-in `.firebaserc` and Firebase Web App configuration.
+- **Verified existing configuration:** `firebase.json` has Hosting target `pdfai`; `.firebaserc` maps target `pdfai` to site ID `pdfai` in project `tera-rookery-r98sv`; `firebase-applet-config.json` also identifies `tera-rookery-r98sv` as its Firebase project. The Firestore database ID remains the separately named `ai-studio-7761470c-3409-40d6-9834-e02a01b2b653`.
+- **Changed:** `.github/workflows/firebase-hosting-merge.yml` now uses the supported `target: pdfai` input, project ID `tera-rookery-r98sv`, and the project-specific secret `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV`. It stays manual-only (`workflow_dispatch`), retains lint/build checks and excludes the server bundle.
+- **Documentation:** Replaced duplicate/outdated Section 13 content in `MARK-3-MASTER-PLAN.md` with one reconciled deployment record.
+- **Commits:** workflow correction `f226f9b38f177ed8dc94c3273743d73ceef582d2`; final project/secret correction `b75d09cadc8f498464802ce2cf6bb4eb9222d3c7`; master plan reconciliation `e3862bb4f7b06a2d5cc38daa4d39f697be7183c6`.
+- **Important release blocker:** Firebase workflow run `49075988565` failed at the service-account secret check because the older AI-Studio-named secret was empty. The current workflow requires `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV` with a valid service-account JSON key authorized on project `tera-rookery-r98sv`. The Hosting site `pdfai` must exist in that same project. No successful live deploy is claimed.
+- **Preserved:** login/Auth code, Firebase client configuration, Firestore database ID/rules, user data, and existing app functionality.
