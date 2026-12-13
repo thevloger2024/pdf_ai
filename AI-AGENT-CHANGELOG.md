@@ -17,3 +17,18 @@ This file records material repository changes made by AI agents and the owner-ap
 - **Commit:** `536d0dd27cce918abb2827ee3761a768811a7bfb`
 - **Documentation:** `MARK-3-MASTER-PLAN.md`, section 13, commit `91c7c12ee98d6a63bd9e9165fd9687f14ca761cf`.
 - **Release state:** Configuration committed; not yet deployed. Firebase Hosting site creation/availability, GitHub service-account secret, Auth authorized-domain allow-list, workflow success and live URL response still require verification. Do not report the site as live until all release checks pass.
+
+
+## 2026-12-13 — ChatGPT — Correct Firebase project and configure pdfai.web.app
+
+- **Owner clarification:** The requested production address is exactly `https://pdfai.web.app`.
+- **Firebase project verified from the app's existing client config:** `tera-rookery-r98sv`. The app's `firestoreDatabaseId` remains `ai-studio-7761470c-3409-40d6-9834-e02a01b2b653`; it is not substituted for the Firebase project ID.
+- **Changed on `main`:**
+  - `.github/workflows/firebase-hosting-merge.yml` — use the app's existing Firebase project, run on `main` pushes and manual dispatch, perform dependency install + TypeScript + build checks, remove the server-only build bundle, create/check the `pdfai` Hosting site, and deploy the `pdfai` target to the live channel.
+  - `firebase.json` — add Hosting target `pdfai`; preserve `dist`, the SPA rewrite, and the Firestore rules reference.
+  - `.firebaserc` — set default project `tera-rookery-r98sv` and map target `pdfai` to site ID `pdfai`.
+  - `MARK-3-MASTER-PLAN.md` — add Section 13 documenting the hosting migration and release checks.
+- **Commits:** workflow `411fcdcbf62ec642ce50f306588a9100af1181ac`; Hosting config `27149774ccbf8e988daa0f0898fad5285f9065a2`; project/target mapping `94fd84b899e15029ac3c5c481d78864b16552543`; master plan `4454ddaf9855f8d8c9ede2e25e47bb006a86ae25`.
+- **Preserved:** `firebase-applet-config.json`, `src/lib/firebase.ts`, `src/App.tsx`, login/Auth persistence, OAuth settings, Firestore database ID/rules, user data, app features, Netlify configuration, and GitHub Pages configuration.
+- **Release verification:** Firebase workflow run `49075988565` failed at the secret-presence check because `FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653` is missing or empty in GitHub Actions. Therefore dependency install, lint, build, site creation, and deploy did not run. No successful Firebase Hosting release is claimed.
+- **Required owner action:** add a valid service-account JSON key as the named GitHub Actions repository secret, with suitable permissions on `tera-rookery-r98sv`. Then rerun the Firebase workflow and verify `pdfai.web.app` plus Google sign-in. Never put the JSON key in source control or chat.
