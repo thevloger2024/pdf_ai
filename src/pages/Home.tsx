@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SEO from '../components/SEO';
-import AdSlot from '../components/AdSlot';
 import {
   ArrowRight,
   RefreshCw,
@@ -217,7 +216,6 @@ export default function Home({ user: _user }: HomeProps) {
         </div>
       </section>
 
-      <AdSlot placement="homeAfterHero" />
 
       {/* Complete PDF Tools Catalog */}
       <section id="pdf-tools-catalog" className="w-full min-w-0 mb-14 flex-1">
@@ -335,7 +333,6 @@ export default function Home({ user: _user }: HomeProps) {
         )}
       </section>
 
-      <AdSlot placement="homeAfterTools" />
 
       {/* Secondary Universal Converter & Extended Utility Tools */}
       <section className="mb-14 pt-8 border-t border-slate-200 dark:border-slate-800">
