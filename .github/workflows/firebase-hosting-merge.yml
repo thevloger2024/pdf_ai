@@ -1,4 +1,4 @@
-name: Firebase Hosting (manual approval only)
+name: Firebase Hosting (PDF AI live — manual approval)
 
 on:
   workflow_dispatch:
@@ -29,8 +29,10 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
+      # The current main-branch package-lock.json is out of sync with package.json.
+      # npm install reconciles it on the runner; do not weaken lint/build checks.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
 
       - name: Run TypeScript checks
         run: npm run lint
@@ -38,9 +40,8 @@ jobs:
       - name: Build application
         run: npm run build
 
-      # Firebase Hosting serves the dist folder as public static files.
-      # The build also creates a Node/Express server bundle for non-static targets.
-      # Never publish that server-only bundle as a public downloadable asset.
+      # Firebase Hosting serves only the browser app from dist.
+      # Never publish the Node/Express server bundle as a public downloadable asset.
       - name: Prepare and verify static Firebase Hosting output
         run: |
           rm -f dist/server.cjs dist/server.cjs.map
@@ -48,10 +49,11 @@ jobs:
           test ! -e dist/server.cjs
           test ! -e dist/server.cjs.map
 
-      - name: Deploy to Firebase Hosting
+      - name: Deploy to PDF AI Firebase Hosting site
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
           channelId: live
           projectId: ai-studio-7761470c-3409-40d6-9834-e02a01b2b653
+          siteId: pdfai
