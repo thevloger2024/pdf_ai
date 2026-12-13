@@ -755,3 +755,48 @@ Public exposure note:
 - A later Firebase deploy run must show successful dependency installation, TypeScript lint, production build, static output validation, and live Hosting deployment.
 - After a successful workflow, verify \`https://pdfai.web.app\`, direct-route refresh, representative PDF tool upload/process/download workflows, and Google sign-in/sign-out on the new host.
 - Do not announce the site as live until the workflow succeeds and the URL is externally reachable. Login/Auth source, client config, Firestore rules/database, user data, and existing app behavior must remain unchanged.
+
+
+---
+
+## 14. Owner-confirmed Firebase target and read-only verification — December 13, 2026
+
+**Owner confirmation:** Use the existing Firebase project `tera-rookery-r98sv` as the only MARK 3 Firebase Hosting deployment target. Do not use the conflicting `pdf-ai-fin` project/App ID found in the pasted prompt's final lines.
+
+### 14.1 Repository configuration verified on `main`
+
+- `firebase-applet-config.json` identifies Firebase project `tera-rookery-r98sv`, Web App ID `1:274842973423:web:c0b032fbc5ec87a997171a`, Auth domain `tera-rookery-r98sv.firebaseapp.com`, and Firestore database ID `ai-studio-7761470c-3409-40d6-9834-e02a01b2b653`.
+- `src/lib/firebase.ts` initializes Firebase from that checked-in Web App config and opens Firestore using the explicit `firestoreDatabaseId`.
+- `.firebaserc` sets the default project to `tera-rookery-r98sv` and maps Hosting target `pdfai` to site ID `pdfai` within that project.
+- `firebase.json` deploys only the `dist` directory through target `pdfai`, preserves the SPA rewrite to `/index.html`, and references `firestore.rules`.
+- `firestore.rules` contains the existing default-deny rule and the `users`, `activity_logs`, `stats`, and `site_settings` authorization blocks. No rule changes were made during this audit.
+
+### 14.2 What is and is not remotely verified
+
+**Verified from repository configuration:**
+- The Web App ID and project ID recorded in source match the owner-confirmed target.
+- The application references the specified Firestore database ID.
+- Hosting target mapping is configured as `pdfai` in project `tera-rookery-r98sv`.
+- The production GitHub Actions workflow is manual-only and expects the secret `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV`.
+
+**Not verified against live Firebase APIs / Console in this audit:**
+- Whether Web App ID `1:274842973423:web:c0b032fbc5ec87a997171a` currently appears in the live project's registered Web Apps list.
+- Whether Firestore database `ai-studio-7761470c-3409-40d6-9834-e02a01b2b653` exists and its current edition/location/state.
+- Whether Hosting site ID `pdfai` exists in project `tera-rookery-r98sv`, and whether its live channel has a deployed release.
+- Whether the project is currently on Spark and has no linked Cloud Billing account.
+- Whether `pdfai.web.app` currently serves the intended app and whether Google sign-in succeeds there.
+
+Reason: the audit runtime had no installed/authenticated Firebase CLI session or connected Firebase MCP tool. Do not treat repository configuration as proof of remote resource existence or billing plan.
+
+### 14.3 Last observed deployment blocker
+
+- GitHub Actions run `49075988565` failed at the explicit Firebase service-account secret-presence check before dependency installation, lint, build, site lookup/provisioning, or deployment.
+- The workflow requires the repository secret `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV`, containing a service-account JSON key authorized for `tera-rookery-r98sv`.
+- Recheck the current secret and rerun the workflow only after the owner has added/verified the secret. Never print or commit its value.
+- No successful Firebase Hosting deployment is claimed.
+
+### 14.4 Safety and next read-only checks
+
+- No Firebase Web App configuration, Authentication/OAuth settings, Firestore database, Firestore rules, user data, Hosting site, billing plan, or production release was changed in this audit.
+- Do not run `firebase use`, `firebase init`, `hosting:sites:create`, a deploy command, or any billing operation as part of verification.
+- From the repository root, use explicitly scoped, read-only CLI checks to list Web Apps, Firestore databases, and Hosting sites for project `tera-rookery-r98sv`. Inspect the Spark/Blaze plan separately in Firebase Console → Usage and billing. Deploy only after the existing project resources, Spark plan and service-account permissions have been confirmed.
