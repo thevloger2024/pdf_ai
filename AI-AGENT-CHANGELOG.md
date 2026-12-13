@@ -43,3 +43,14 @@ This file records material repository changes made by AI agents and the owner-ap
 - **Commits:** workflow correction `f226f9b38f177ed8dc94c3273743d73ceef582d2`; final project/secret correction `b75d09cadc8f498464802ce2cf6bb4eb9222d3c7`; master plan reconciliation `e3862bb4f7b06a2d5cc38daa4d39f697be7183c6`.
 - **Important release blocker:** Firebase workflow run `49075988565` failed at the service-account secret check because the older AI-Studio-named secret was empty. The current workflow requires `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV` with a valid service-account JSON key authorized on project `tera-rookery-r98sv`. The Hosting site `pdfai` must exist in that same project. No successful live deploy is claimed.
 - **Preserved:** login/Auth code, Firebase client configuration, Firestore database ID/rules, user data, and existing app functionality.
+
+
+## 2026-12-13 — ChatGPT — Owner-confirmed Firebase target and read-only audit
+
+- **Owner confirmation:** MARK 3's Firebase target is `tera-rookery-r98sv`. The alternative `pdf-ai-fin` / App ID `1:984493970435:web:144220359baae82a2eaa36` in the attached prompt is not the target.
+- **Repository-side checks:** Confirmed `firebase-applet-config.json`, `src/lib/firebase.ts`, `.firebaserc`, `firebase.json`, and `firestore.rules` on `main`.
+- **Confirmed config:** Web App ID `1:274842973423:web:c0b032fbc5ec87a997171a`; Firestore database ID `ai-studio-7761470c-3409-40d6-9834-e02a01b2b653`; Hosting target/site `pdfai`; project ID `tera-rookery-r98sv`.
+- **Remote verification still pending:** Live Web App registration, actual Firestore DB existence/edition, actual Hosting site + live channel, currently active Spark billing plan, and live URL / Google sign-in could not be verified because this execution environment had no Firebase CLI authentication or connected Firebase MCP tool.
+- **Deployment status:** Latest observed Firebase Hosting run `49075988565` failed at the missing/empty `FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV` presence check, before build or deployment. This is not proof of a current secret value; check the current repository secret state before retrying.
+- **Safety:** No Firebase project resource, code configuration, login/OAuth setting, Firestore rule/data, Hosting site or billing configuration was changed. No deployment was triggered.
+- **Documentation:** Updated `MARK-3-MASTER-PLAN.md` Section 14 with exact verified/unverified boundaries.
