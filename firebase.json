@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "target": "pdfai",
     "public": "dist",
     "ignore": [
       "firebase.json",
