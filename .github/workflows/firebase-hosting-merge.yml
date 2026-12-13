@@ -15,11 +15,11 @@ jobs:
 
       - name: Verify Firebase service account secret
         env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
             echo "::error::Required Firebase service-account secret is missing or empty."
-            echo "Add FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 under Settings → Secrets and variables → Actions."
+            echo "Add FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV under Settings → Secrets and variables → Actions."
             exit 1
           fi
 
@@ -53,7 +53,7 @@ jobs:
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TERA_ROOKERY_R98SV }}
           channelId: live
-          projectId: ai-studio-7761470c-3409-40d6-9834-e02a01b2b653
+          projectId: tera-rookery-r98sv
           target: pdfai
