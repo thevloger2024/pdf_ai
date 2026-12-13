@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "tera-rookery-r98sv"
+  },
+  "targets": {
+    "tera-rookery-r98sv": {
+      "hosting": {
+        "pdfai": [
+          "pdfai"
+        ]
+      }
+    }
+  }
+}
