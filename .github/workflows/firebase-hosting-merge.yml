@@ -1,10 +1,17 @@
-name: Firebase Hosting (PDF AI live — manual approval)
+name: Deploy PDF AI to Firebase Hosting (pdfai.web.app)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: firebase-hosting-pdfai
+  cancel-in-progress: true
 
 jobs:
   build_and_deploy:
@@ -13,13 +20,13 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Verify Firebase service account secret
+      - name: Verify Firebase service-account secret
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
         run: |
           if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
-            echo "::error::Required Firebase service-account secret is missing or empty."
-            echo "Add FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 under Settings → Secrets and variables → Actions."
+            echo "::error::Firebase service-account secret is missing or empty."
+            echo "Add/update FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 in Settings → Secrets and variables → Actions."
             exit 1
           fi
 
@@ -29,8 +36,8 @@ jobs:
           node-version: 24
           cache: npm
 
-      # The current main-branch package-lock.json is out of sync with package.json.
-      # npm install reconciles it on the runner; do not weaken lint/build checks.
+      # The main-branch package-lock.json is currently out of sync with package.json.
+      # npm install reconciles AI Studio manifest changes; do not bypass the checks.
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
@@ -40,20 +47,50 @@ jobs:
       - name: Build application
         run: npm run build
 
-      # Firebase Hosting serves only the browser app from dist.
-      # Never publish the Node/Express server bundle as a public downloadable asset.
-      - name: Prepare and verify static Firebase Hosting output
+      # Firebase Hosting is static. Never publish the server-only bundle or source map.
+      - name: Prepare and verify static Hosting output
         run: |
           rm -f dist/server.cjs dist/server.cjs.map
           test -s dist/index.html
           test ! -e dist/server.cjs
           test ! -e dist/server.cjs.map
 
-      - name: Deploy to PDF AI Firebase Hosting site
+      - name: Authenticate for Firebase Hosting site provisioning
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Create or verify pdfai Hosting site
+        env:
+          FIREBASE_PROJECT_ID: tera-rookery-r98sv
+          FIREBASE_SITE_ID: pdfai
+        run: |
+          set -euo pipefail
+          firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json > "$RUNNER_TEMP/firebase-hosting-sites.json"
+          if node - "$RUNNER_TEMP/firebase-hosting-sites.json" "$FIREBASE_SITE_ID" <<'NODE'
+          const fs = require('node:fs');
+          const [file, siteId] = process.argv.slice(2);
+          const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const sites = Array.isArray(payload) ? payload : (payload.result || payload.sites || []);
+          const found = sites.some((site) =>
+            site.siteId === siteId || site.name?.endsWith('/sites/' + siteId)
+          );
+          process.exit(found ? 0 : 1);
+          NODE
+          then
+            echo "Firebase Hosting site '$FIREBASE_SITE_ID' already exists in $FIREBASE_PROJECT_ID."
+          else
+            echo "Creating Firebase Hosting site '$FIREBASE_SITE_ID' in $FIREBASE_PROJECT_ID."
+            firebase hosting:sites:create "$FIREBASE_SITE_ID" --project "$FIREBASE_PROJECT_ID" --non-interactive
+          fi
+
+      - name: Deploy only the PDF AI Hosting target to the live channel
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AI_STUDIO_7761470C_3409_40D6_9834_E02A01B2B653 }}
+          projectId: tera-rookery-r98sv
+          target: pdfai
           channelId: live
-          projectId: ai-studio-7761470c-3409-40d6-9834-e02a01b2b653
-          siteId: pdfai
