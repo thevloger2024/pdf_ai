@@ -800,3 +800,15 @@ Reason: the audit runtime had no installed/authenticated Firebase CLI session or
 - No Firebase Web App configuration, Authentication/OAuth settings, Firestore database, Firestore rules, user data, Hosting site, billing plan, or production release was changed in this audit.
 - Do not run `firebase use`, `firebase init`, `hosting:sites:create`, a deploy command, or any billing operation as part of verification.
 - From the repository root, use explicitly scoped, read-only CLI checks to list Web Apps, Firestore databases, and Hosting sites for project `tera-rookery-r98sv`. Inspect the Spark/Blaze plan separately in Firebase Console → Usage and billing. Deploy only after the existing project resources, Spark plan and service-account permissions have been confirmed.
+
+---
+
+## 15. Repository-wide workflow safety rule — 2026-12-13
+
+All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. This supplements—not replaces—the detailed PDF tool, authentication, Firestore, privacy, hosting and deployment findings above.
+
+- No feature may knowingly regress existing PDF/document processing, local file history, account/admin, routes, PWA, Firestore or current hosting.
+- Update this master plan before implementation of new requirements or architecture. Use small, reversible branches and test affected tools, authentication/rules and routes before merge.
+- No Firebase project/database/rules/Auth/OAuth, hosting provider, deploy workflow trigger or production deployment change without explicit owner approval for the exact operation.
+- Destructive data migrations require a verified backup, staging validation, rollback and explicit approval.
+- Every change, however small, must be recorded in root `AI_CHANGELOG.md`; entries are append-only. Failed/NOT RUN checks must be reported honestly.
