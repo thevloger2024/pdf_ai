@@ -32,3 +32,11 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - Merged the reviewed image-placement implementation from `feat/pdf-edit-image-placement` into the canonical `main` branch while preserving the existing main history.
 - GitHub Pages is the requested static release target; the existing Pages workflow remains the only automated build/deploy path touched by the main-branch push. Firebase manual-release workflow and Netlify were not intentionally triggered.
 - Pages workflow result for this merge commit: pending verification. Browser-based real-PDF validation remains NOT RUN.
+
+
+## 2026-12-19 — ChatGPT (GPT-6) — Set Edit PDF as the sole active focus
+
+- Owner decision: concentrate MARK 3 development exclusively on the existing Edit PDF tool until the owner changes this priority.
+- Other PDF AI tools and unrelated routes are to remain stable; no parallel enhancements/refactors for them during this focus period.
+- Scope includes stabilizing and testing current text editing and image placement, then building an editor-only backlog with acceptance criteria. Keep Auth, Firebase, Firestore, existing data, and hosting workflow boundaries protected.
+- Documentation updated in `MARK-3-MASTER-PLAN.md`. No application source or runtime behavior changed in this scope-setting update.
