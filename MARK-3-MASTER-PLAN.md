@@ -846,7 +846,7 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - Keep all other PDF AI tools and unrelated product areas stable. Do not start enhancements or refactors for merge, split, compress, watermark, convert, rename, account/profile/admin, PWA, SEO, or other routes while this focus decision remains in force, unless the owner explicitly changes the priority.
 - Existing editor functions remain protected: current text extraction/reconstruction, the new image placement workflow, selected-page preview, apply-to-all behavior, download/share, and local history.
 - New editor features must be additive, documented in the canonical MARK 3 plan and changelog, and tested without changing authentication, Firestore rules/data, Firebase project configuration, or hosting workflow boundaries.
-- Continue using a dedicated branch for implementation, run lint/build and targeted editor/PDF regression checks, review the diff, and deploy only through the previously approved GitHub Pages workflow.
+- Continue using a dedicated branch for implementation, run lint/build and targeted editor/PDF regression checks, and review the diff. The existing Netlify Git integration is now verified to publish every push to `main` to the `pdfaif` production site. Preserve the existing GitHub Pages workflow unless the owner separately asks to change it.
 
 ### 17.2 Completion approach
 
@@ -912,3 +912,12 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - Added `.github/workflows/edit-pdf-validation.yml`, a path-filtered pull-request check that runs TypeScript checks and a production build. It does not deploy or change Netlify/Pages/Firebase workflows.
 - Netlify Git integration was separately verified read-only: `thevloger2024/pdf_ai` / `main` automatically deploys to the existing `pdfaif` production site. No Netlify setting was modified.
 - Verification at this point: automated PR checks and Netlify Deploy Preview are **PENDING**. Real-browser interaction and real-PDF output checks remain **NOT RUN** until tested.
+
+
+### 18.6 Deployment clarification — December 19, 2026
+
+- The owner requested Git-based automatic Netlify production deployments. A read-only Netlify Agent Runner inspection confirmed that `pdfaif` is connected to GitHub repository `thevloger2024/pdf_ai`, with `main` as its production branch.
+- Verified Netlify build settings: base directory is repository root, build command is `bun run build`, and publish directory is `dist`. Pushes to `main` automatically build and publish to `https://pdfaif.netlify.app`.
+- No Netlify setting was changed because the required Git connection and automatic production behavior were already enabled.
+- Keep the existing GitHub Pages workflow intact for now; do not remove or reconfigure it as part of this Edit PDF improvement.
+- This deployment clarification supersedes the earlier wording in section 17.1 that described GitHub Pages as the sole release path. Do not run a separate manual production deploy for this feature; merge the reviewed branch to `main` and let the connected Git workflow publish it.
