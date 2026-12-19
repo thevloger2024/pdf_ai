@@ -834,3 +834,22 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - The original PDF is loaded and amended with pdf-lib, preserving its existing page content; the generated PDF is available to download/share and is saved to the existing IndexedDB history. Activity logging contains page count/action metadata only.
 - No new package, upload backend, Firebase/Auth/Firestore/rules change, domain change or hosting workflow change was introduced.
 - Automated TypeScript lint, production build and GitHub Pages deployment are pending CI results. Interactive browser testing with real PDFs/images remains **NOT RUN** in this repository editing environment.
+
+
+## 17. Owner-approved development focus — Edit PDF only (December 19, 2026)
+
+**Priority decision:** The owner has selected the existing **Edit PDF** tool as the sole active improvement focus for MARK 3 / PDF AI. Concentrate development effort on making this editor substantially more capable and polished before starting work on other PDF AI tools.
+
+### 17.1 Scope boundary
+
+- Active feature area: the existing `/edit` route and the components, local processing helpers, tests, and documentation directly needed by that editor.
+- Keep all other PDF AI tools and unrelated product areas stable. Do not start enhancements or refactors for merge, split, compress, watermark, convert, rename, account/profile/admin, PWA, SEO, or other routes while this focus decision remains in force, unless the owner explicitly changes the priority.
+- Existing editor functions remain protected: current text extraction/reconstruction, the new image placement workflow, selected-page preview, apply-to-all behavior, download/share, and local history.
+- New editor features must be additive, documented in the canonical MARK 3 plan and changelog, and tested without changing authentication, Firestore rules/data, Firebase project configuration, or hosting workflow boundaries.
+- Continue using a dedicated branch for implementation, run lint/build and targeted editor/PDF regression checks, review the diff, and deploy only through the previously approved GitHub Pages workflow.
+
+### 17.2 Completion approach
+
+- First stabilize and manually test the image placement and existing text-edit workflows.
+- Then prioritize further improvements inside Edit PDF only, based on user requests and verified gaps. Keep a clear backlog and record acceptance criteria before each feature batch.
+- This is a focus policy, not a claim that the editor is already a full layout-preserving PDF editor; preserve the current limitations and test findings until they are resolved.
