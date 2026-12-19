@@ -267,7 +267,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       const blob = new Blob([outputBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
-      const outputName = `image_added_${pdfFile.name.replace(/\\.pdf$/i, '')}.pdf`;
+      const outputName = `image_added_${pdfFile.name.replace(/\.pdf$/i, '')}.pdf`;
       try {
         await saveToHistory(outputName, blob, 'edit');
       } catch (historyError) {
@@ -293,7 +293,9 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       const message = error instanceof Error ? error.message : '';
       toast.error(message.includes('encrypted')
         ? 'This PDF is password-protected. Please unlock it before editing.'
-        : 'Could not add the image. Check that the PDF and image are valid and try again.');
+        : message.includes('selected image placement')
+          ? message
+          : 'Could not add the image. Check that the PDF and image are valid and try again.');
     } finally {
       setIsProcessing(false);
     }
