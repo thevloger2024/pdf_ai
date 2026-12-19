@@ -13,6 +13,7 @@ import { sharePdf, downloadFile, wrapPdfText, sanitizeWinAnsiText } from '../lib
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { saveToHistory } from '../lib/storage';
 import { useProcessing } from '../contexts/ProcessingContext';
+import { PDFImagePlacementEditor } from '../components/PDFImagePlacementEditor';
 
 // Setup PDF.js worker
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -195,8 +196,9 @@ export default function Edit({ user }: { user: User | null }) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-12 md:py-20 flex flex-col md:flex-row gap-8">
-      <SEO title="Edit PDF Text" description="Add or modify text in your PDF document effortlessly and securely." />
+    <div className="max-w-6xl mx-auto px-4 py-12 md:py-20 flex flex-col gap-8">
+      <SEO title="Edit PDF Text and Add Images - PDF AI" description="Edit PDF text or add, position and resize images on selected pages or every page." />
+      <div className="w-full flex flex-col md:flex-row gap-8">
       <div className="w-full md:w-1/3">
         <div className="mb-8">
           <h1 className="text-3xl font-extrabold text-slate-900 dark:text-slate-200 mb-2 flex items-center gap-3">
@@ -309,6 +311,8 @@ export default function Edit({ user }: { user: User | null }) {
           )}
         </div>
       </div>
+      </div>
+      {file && <PDFImagePlacementEditor pdfFile={file} user={user} />}
     </div>
   );
 }
