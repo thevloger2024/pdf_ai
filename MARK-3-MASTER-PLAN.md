@@ -921,3 +921,8 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - No Netlify setting was changed because the required Git connection and automatic production behavior were already enabled.
 - Keep the existing GitHub Pages workflow intact for now; do not remove or reconfigure it as part of this Edit PDF improvement.
 - This deployment clarification supersedes the earlier wording in section 17.1 that described GitHub Pages as the sole release path. Do not run a separate manual production deploy for this feature; merge the reviewed branch to `main` and let the connected Git workflow publish it.
+
+
+## 19. Universal change-control and consolidated PR rule — 2026-12-19
+
+Every plan, requirement, source, website/route, test, configuration, security, hosting and deployment change must follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` is the only active append-only audit register for MARK 3. Each coherent batch must include one entry recording requester/actor/IST time, reason, before/after, affected site/routes, exact paths, tests PASS/FAIL/NOT RUN, commit/PR, provider/site/deploy ID/status, approval and rollback. Group related files, plan updates and tests in one PR; reuse an open matching PR. A single PR cannot modify independent repositories. The current Netlify/GitHub Pages/Firebase release boundaries and all Auth/data restrictions remain unchanged.

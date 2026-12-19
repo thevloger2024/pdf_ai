@@ -45,3 +45,8 @@ No production release until type-check/lint, build, relevant tool regression tes
 ## 6. MARK 3 protected workflows
 
 PDF merge/split/compress/chunk/watermark/edit/convert, image and document compression, batch rename, local IndexedDB history, Google sign-in, user profile/activity, admin tools, public routes, current Firebase target and the existing hosting release boundaries are protected.
+
+
+## 7. Universal change-control and PR batching
+
+Follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` is the sole active append-only audit register for every plan, source, website, route, configuration, test, CI, release and deployment change. Every work batch must record requester, actor, IST timestamp, rationale, before/after, exact files, affected site/routes, test PASS/FAIL/NOT RUN, branch/commit/PR, provider/site/URL/deploy ID/status and rollback. Group related implementation, plan, tests and changelog into one PR; reuse an open matching PR instead of opening one per small change. A PR cannot cross independent repositories. Existing MARK 3 restrictions on Firebase/Auth/Firestore, data, user documents, hosting and deployment remain unchanged.

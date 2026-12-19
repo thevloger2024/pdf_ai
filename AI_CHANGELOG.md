@@ -70,3 +70,21 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - The pull-request TypeScript check identified duplicate JSX `role` and `aria-label` attributes on the image overlay.
 - Removed the earlier duplicate attributes and retained one accessible `role="group"` and one descriptive label for keyboard movement and resize controls.
 - Verification: fix committed to the feature branch; the updated pull-request TypeScript/build checks are pending. Real browser and touch interaction tests remain NOT RUN.
+
+
+## MARK3-20261219-01 — 2026-12-19 22:17:56 IST — Adopt universal change-control and PR batching
+
+- **Requester / approval:** Project owner requested a single auditable change process across all MARK projects. Governance policy only; no production release approval implied.
+- **Actor:** ChatGPT (GPT-6), GitHub-connected documentation workflow.
+- **Status:** IMPLEMENTED on `docs/universal-change-control`; PR review/merge PENDING.
+- **Reason / plan:** Standardize the audit fields for plan, source, website, route, tests, configuration and deployment changes; avoid PRs per file or tiny fix.
+- **Before → after:** Existing MARK 3 plan, safety and changelog instructions existed. A dedicated universal policy now specifies one canonical log, required record fields, plan-before-implementation and consolidated PR batching.
+- **Affected site / routes:** Documentation/governance only; PDF AI production pages and `/edit` runtime unchanged.
+- **Exact files:** Added `MARK-UNIVERSAL-CHANGE-CONTROL.md`; modified `AGENTS.md`, `PROJECT_SAFETY_RULES.md`, `MARK-3-MASTER-PLAN.md` and this `AI_CHANGELOG.md`. No files deleted.
+- **Protected-workflow impact:** No PDF source, Firebase/Auth, Firestore, user documents, dependencies, Netlify, GitHub Pages or deployment workflows changed.
+- **Git:** Branch `docs/universal-change-control`; same batch commit is visible in the branch/PR history; PR PENDING.
+- **Checks:** Existing rules/plans/log inspected — PASS. App TypeScript/build/browser/PDF checks NOT RUN (documentation-only).
+- **Deployment:** Production site impact NONE; Netlify/Firebase/GitHub Pages deployment NOT RUN.
+- **Owner approval:** Owner authorized the cross-project documentation rule. No hosting/deployment setting change was requested or performed.
+- **Rollback:** Revert this documentation-only batch; last-known-good production artifact is unaffected.
+- **Remaining risks:** Review and merge the single consolidated MARK 3 policy PR.
