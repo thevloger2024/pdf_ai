@@ -16,3 +16,12 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - Owner request: let users position an image on a selected PDF page, resize it, and optionally apply the same placement to every page.
 - Updated `MARK-3-MASTER-PLAN.md` before implementation with the workflow boundary, page-relative placement behavior, local-only processing, image validation, privacy, and verification requirements.
 - Implementation is in progress on `feat/pdf-edit-image-placement`; no source, Firebase/Auth, Firestore, or hosting configuration has been changed yet.
+
+
+## 2026-12-19 — ChatGPT (GPT-6) — Implement image placement in Edit PDF
+
+- Added the **Image on PDF** panel to the existing Edit PDF route. Users can upload a PNG/JPG/WebP image, drag it over a page preview, resize it, and apply it to the selected page or all pages.
+- Apply-to-all preserves the exact image dimensions and top-left offsets across pages. It rejects a placement that cannot fit on every target page instead of silently scaling/moving the image.
+- Uses local browser image decoding/conversion and pdf-lib to preserve the original PDF page content; generated output is downloadable/shareable and uses existing IndexedDB history. Added image size/pixel limits and object-URL cleanup. No new dependency or cloud file transfer.
+- Existing text editing remains present; no login/Auth, Firebase configuration, Firestore rules/data, routes or deployment workflows were modified.
+- Verification status at documentation update: **CI pending; browser interaction test NOT RUN**. Do not claim deployment or test success until GitHub Actions confirms it.
