@@ -898,3 +898,17 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - Changes are limited to the existing Edit PDF image-placement component and this editor's documentation.
 - No dependency, authentication, Firebase, Firestore, unrelated route, hosting configuration or other PDF tool changes.
 - Work on a dedicated branch and merge through review. The repository's already verified Netlify Git integration automatically builds and publishes pushes to `main`; do not create a separate manual deployment or alter Netlify settings.
+
+
+### 18.5 Implementation recorded — December 19, 2026
+
+- Updated the existing `PDFImagePlacementEditor` without adding a dependency or changing any other PDF tool.
+- The overlay can now be moved by pointer drag, positioned with exact normalized left/top percentage fields, nudged with arrow keys (Shift for larger moves), and resized using a corner handle or the size slider. The aspect ratio is preserved.
+- Actual rendered page dimensions are observed and used to calculate overlay height and the maximum safe width. Position and size are re-clamped after resize, page render/resize, and image changes so the full image stays inside the selected page.
+- Changing the source PDF resets page count, selected page, selected image, geometry and generated output. Users can also remove the chosen image without clearing the PDF.
+- The input format is verified from its file signature (PNG/JPEG/WebP), then decoded and checked against the 15 MB / 20 megapixel limits. WebP conversion remains local.
+- Apply-to-page and apply-to-all remain separate. Apply-to-all uses the reference page's physical image dimensions and top-left offsets on every target page, and validates all pages before drawing so an invalid target produces no partial output.
+- Rotated pages and pages with non-default crop/media boxes are explicitly rejected until their coordinate transforms are implemented and tested. This prevents silently misplaced images.
+- Added `.github/workflows/edit-pdf-validation.yml`, a path-filtered pull-request check that runs TypeScript checks and a production build. It does not deploy or change Netlify/Pages/Firebase workflows.
+- Netlify Git integration was separately verified read-only: `thevloger2024/pdf_ai` / `main` automatically deploys to the existing `pdfaif` production site. No Netlify setting was modified.
+- Verification at this point: automated PR checks and Netlify Deploy Preview are **PENDING**. Real-browser interaction and real-PDF output checks remain **NOT RUN** until tested.
