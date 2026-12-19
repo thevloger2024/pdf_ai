@@ -539,7 +539,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                     onPointerUp={handleDragEnd}
                     onPointerCancel={handleDragEnd}
                     onKeyDown={handleOverlayKeyDown}
-                    role="button"
+                    role="group"
                     tabIndex={0}
                     aria-label="Selected image overlay. Drag to move, use arrow keys to nudge, or use the resize handle."
                     className={`absolute z-10 select-none touch-none ring-2 ring-dashed ring-indigo-500 bg-indigo-500/10 outline-none focus:ring-2 focus:ring-indigo-500 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -586,11 +586,26 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageSelect} className="sr-only" />
             </label>
             {imageFile && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 break-all">
-                {imageFile.name} · {(imageFile.size / 1024).toFixed(0)} KB
-              </p>
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400 break-all">
+                  {imageFile.name} · {(imageFile.size / 1024).toFixed(0)} KB
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImageFile(null);
+                    setImageAspect(1);
+                    setPlacement(DEFAULT_PLACEMENT);
+                    setResultUrl(null);
+                  }}
+                  disabled={isProcessing}
+                  className="shrink-0 text-xs font-semibold text-red-600 hover:text-red-700 dark:text-red-400 disabled:opacity-50"
+                >
+                  Remove image
+                </button>
+              </div>
             )}
-            <p className="text-xs text-slate-500 dark:text-slate-400">PNG, JPG or WebP · up to 15 MB</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">PNG, JPG or WebP · up to 15 MB and 20 megapixels</p>
           </div>
 
           {imageUrl && (
@@ -608,6 +623,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                   step="0.5"
                   value={Math.min(placement.width, maxWidthPercent)}
                   disabled={isProcessing}
+                  aria-label="Image width relative to selected PDF page"
                   onChange={(event) => {
                     setPlacement((current) => clampPlacement({
                       ...current,
