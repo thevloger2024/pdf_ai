@@ -823,3 +823,14 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 **Placement behavior:** The user selects the page used for positioning, drags the image over a live PDF page preview, and adjusts its width with a size control. The preview placement is expressed in page-relative coordinates. Apply-to-all repeats the same relative position and size on every page, including documents with different page dimensions. The current-page action affects only the selected page. Keep the existing text editor, PDF tools, history, login, Firestore rules, and routes unchanged.
 
 **Safety and verification:** Enforce a reasonable image file-size and pixel-dimension limit, validate image decoding, reject encrypted/corrupt PDFs with a clear error, clamp placement inside page bounds, revoke temporary object URLs, save the generated PDF to local history, and log only non-sensitive tool metadata. No new dependency or cloud upload is needed. Run TypeScript lint, production build, and a GitHub Pages build/deployment check; browser interaction and PDF output tests must be reported separately if unavailable in the automated environment.
+
+
+### 16.1 Implementation recorded — December 19, 2026
+
+- Added `src/components/PDFImagePlacementEditor.tsx` and mounted it below the existing text editor in `src/pages/Edit.tsx`.
+- The new flow uses React-PDF for the selected-page preview and pointer-based drag positioning, with a width slider for image resizing.
+- The **Apply to this page** action edits only the chosen page. **Apply to all pages** repeats the exact same physical image width/height and the same top-left offsets on every page. If any target page is too small for that exact placement, the operation is rejected with a visible correction message rather than silently changing the image size or location.
+- PNG and JPEG are embedded directly; WebP and other browser-decodable image files are converted locally to PNG. The image file is capped at 15 MB and 30 megapixels.
+- The original PDF is loaded and amended with pdf-lib, preserving its existing page content; the generated PDF is available to download/share and is saved to the existing IndexedDB history. Activity logging contains page count/action metadata only.
+- No new package, upload backend, Firebase/Auth/Firestore/rules change, domain change or hosting workflow change was introduced.
+- Automated TypeScript lint, production build and GitHub Pages deployment are pending CI results. Interactive browser testing with real PDFs/images remains **NOT RUN** in this repository editing environment.
