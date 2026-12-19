@@ -233,46 +233,31 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
         ? await pdfDoc.embedJpg(imageData.bytes)
         : await pdfDoc.embedPng(imageData.bytes);
 
-      const selectedIndex = selectedPage - 1;
+      const referencePage = pages[selectedPage - 1];
+      const { width: referenceWidth, height: referenceHeight } = referencePage.getSize();
+      const imageWidth = referenceWidth * (placement.width / 100);
+      const imageHeight = imageWidth / imageAspect;
+      const x = referenceWidth * (placement.left / 100);
+      // Keep the same physical image size and the same offset from the top-left
+      // corner on every page, instead of scaling it differently per page.
+      const topOffset = referenceHeight * (placement.top / 100);
       const pagesToEdit = applyToAllPages
         ? pages.map((_, index) => index)
-        : [selectedIndex];
+        : [selectedPage - 1];
 
-      let safeWidthPercent = placement.width;
-      // Keep one identical page-relative size/position and ensure the image fits on every
-      // selected page, including PDFs whose pages have different dimensions.
       for (const pageIndex of pagesToEdit) {
-        const page = pages[pageIndex];
-        const { width, height } = page.getSize();
-        const maxWidthForHeight = (height * imageAspect / width) * 95;
-        safeWidthPercent = Math.min(safeWidthPercent, maxWidthForHeight, 95);
+        const pageSize = pages[pageIndex].getSize();
+        if (x + imageWidth > pageSize.width || topOffset + imageHeight > pageSize.height) {
+          throw new Error('The selected image placement does not fit every selected page. Reduce the image size or move it closer to the top-left corner.');
+        }
       }
-      safeWidthPercent = Math.max(1, safeWidthPercent);
-
-      let safeLeftPercent = clamp(placement.left, 0, 100 - safeWidthPercent);
-      let safeTopPercent = placement.top;
-      for (const pageIndex of pagesToEdit) {
-        const page = pages[pageIndex];
-        const { width, height } = page.getSize();
-        const targetWidth = width * (safeWidthPercent / 100);
-        const targetHeight = targetWidth / imageAspect;
-        const maxTopForPage = 100 - (targetHeight / height) * 100;
-        safeTopPercent = Math.min(safeTopPercent, maxTopForPage);
-      }
-      safeLeftPercent = Math.max(0, safeLeftPercent);
-      safeTopPercent = clamp(safeTopPercent, 0, 100);
 
       pagesToEdit.forEach((pageIndex) => {
         const page = pages[pageIndex];
-        const { width, height } = page.getSize();
-        const imageWidth = width * (safeWidthPercent / 100);
-        const imageHeight = imageWidth / imageAspect;
-        const x = width * (safeLeftPercent / 100);
-        const y = height - (height * safeTopPercent / 100) - imageHeight;
-
+        const { height } = page.getSize();
         page.drawImage(embeddedImage, {
           x,
-          y,
+          y: height - topOffset - imageHeight,
           width: imageWidth,
           height: imageHeight,
         });
@@ -282,8 +267,12 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       const blob = new Blob([outputBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
-      const outputName = `image_added_${pdfFile.name.replace(/\.pdf$/i, '')}.pdf`;
-      await saveToHistory(outputName, blob, 'edit');
+      const outputName = `image_added_${pdfFile.name.replace(/\\.pdf$/i, '')}.pdf`;
+      try {
+        await saveToHistory(outputName, blob, 'edit');
+      } catch (historyError) {
+        console.warn('PDF was created, but local history could not be updated.', historyError);
+      }
 
       if (user) {
         try {
@@ -296,9 +285,6 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
         }
       }
 
-      if (safeWidthPercent !== placement.width || safeTopPercent !== placement.top || safeLeftPercent !== placement.left) {
-        setPlacement({ left: safeLeftPercent, top: safeTopPercent, width: safeWidthPercent });
-      }
       toast.success(applyToAllPages
         ? `Image added to all ${pagesToEdit.length} pages.`
         : `Image added to page ${selectedPage}.`);
@@ -491,7 +477,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                   Apply to all pages
                 </button>
                 <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Apply to all repeats the same relative position and size on every page. Original PDF text and images are preserved.
+                  Apply to all repeats the same image size and the same top-left offset on every page. Original PDF text and images are preserved.
                 </p>
               </div>
             </>
