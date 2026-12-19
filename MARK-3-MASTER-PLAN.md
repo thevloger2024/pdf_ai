@@ -921,3 +921,13 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - No Netlify setting was changed because the required Git connection and automatic production behavior were already enabled.
 - Keep the existing GitHub Pages workflow intact for now; do not remove or reconfigure it as part of this Edit PDF improvement.
 - This deployment clarification supersedes the earlier wording in section 17.1 that described GitHub Pages as the sole release path. Do not run a separate manual production deploy for this feature; merge the reviewed branch to `main` and let the connected Git workflow publish it.
+
+
+## 19. Universal change-control and consolidated PR rule — 2026-12-19
+
+Every plan, requirement, source, website/route, test, configuration, security, hosting and deployment change must follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` is the only active append-only audit register for MARK 3. Each coherent batch must include one entry recording requester/actor/IST time, reason, before/after, affected site/routes, exact paths, tests PASS/FAIL/NOT RUN, commit/PR, provider/site/deploy ID/status, approval and rollback. Group related files, plan updates and tests in one PR; reuse an open matching PR. A single PR cannot modify independent repositories. The current Netlify/GitHub Pages/Firebase release boundaries and all Auth/data restrictions remain unchanged.
+
+
+## 19. Universal change-control and consolidated PR rule — 2026-12-19
+
+All MARK 3 contributors follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` remains the only active append-only audit register for every product requirement, plan, Edit PDF feature, source file, site/route, test, configuration, security, CI, hosting, release and deployment change. Each coherent batch records requester, actor, IST timestamp, reason, before/after user-visible behavior, affected pages/routes, exact paths, PASS/FAIL/NOT RUN checks, branch/commit/PR, deployment provider/site/URL/deploy ID/status, approval, rollback and remaining risks. Group related implementation, plan, tests and log in one PR; reuse a matching open PR. A GitHub PR cannot span independent repositories. The Edit PDF-only focus and existing protected Auth/Firebase/data/hosting rules remain unchanged.
