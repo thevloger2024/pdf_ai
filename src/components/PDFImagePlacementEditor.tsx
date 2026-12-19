@@ -193,10 +193,12 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
   }, [imageFile]);
 
   useEffect(() => {
-    return () => {
-      resizeObserverRef.current?.disconnect();
-      if (resultUrl) URL.revokeObjectURL(resultUrl);
-    };
+    return () => resizeObserverRef.current?.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!resultUrl) return;
+    return () => URL.revokeObjectURL(resultUrl);
   }, [resultUrl]);
 
   // A new source PDF must never inherit the previous PDF's page or image state.
@@ -344,8 +346,8 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       toast.error('Please choose an image first.');
       return;
     }
-    if (!pageCount) {
-      toast.error('The PDF is still loading. Please try again.');
+    if (!pageCount || !pageGeometry) {
+      toast.error('The PDF page preview is still loading. Please try again in a moment.');
       return;
     }
 
@@ -363,8 +365,16 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       const referencePage = pages[selectedPage - 1];
       if (!referencePage) throw new Error('The selected PDF page is unavailable. Please reload the PDF and try again.');
       const referenceRotation = ((referencePage.getRotation().angle % 360) + 360) % 360;
-      if (referenceRotation !== 0) {
-        throw new Error('rotated-page-not-supported');
+      const referenceMedia = referencePage.getMediaBox();
+      const referenceCrop = referencePage.getCropBox();
+      const isReferenceCustomBox =
+        Math.abs(referenceMedia.x) > 0.01 || Math.abs(referenceMedia.y) > 0.01 ||
+        Math.abs(referenceCrop.x - referenceMedia.x) > 0.01 ||
+        Math.abs(referenceCrop.y - referenceMedia.y) > 0.01 ||
+        Math.abs(referenceCrop.width - referenceMedia.width) > 0.01 ||
+        Math.abs(referenceCrop.height - referenceMedia.height) > 0.01;
+      if (referenceRotation !== 0 || isReferenceCustomBox) {
+        throw new Error('unsupported-page-orientation-or-box');
       }
       const { width: referenceWidth, height: referenceHeight } = referencePage.getSize();
       const imageWidth = referenceWidth * (placement.width / 100);
@@ -380,8 +390,16 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       for (const pageIndex of pagesToEdit) {
         const targetPage = pages[pageIndex];
         const rotation = ((targetPage.getRotation().angle % 360) + 360) % 360;
-        if (rotation !== 0) {
-          throw new Error('rotated-page-not-supported');
+        const mediaBox = targetPage.getMediaBox();
+        const cropBox = targetPage.getCropBox();
+        const hasCustomBox =
+          Math.abs(mediaBox.x) > 0.01 || Math.abs(mediaBox.y) > 0.01 ||
+          Math.abs(cropBox.x - mediaBox.x) > 0.01 ||
+          Math.abs(cropBox.y - mediaBox.y) > 0.01 ||
+          Math.abs(cropBox.width - mediaBox.width) > 0.01 ||
+          Math.abs(cropBox.height - mediaBox.height) > 0.01;
+        if (rotation !== 0 || hasCustomBox) {
+          throw new Error('unsupported-page-orientation-or-box');
         }
         const pageSize = targetPage.getSize();
         if (x + imageWidth > pageSize.width + 0.01 || topOffset + imageHeight > pageSize.height + 0.01) {
@@ -429,8 +447,8 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
     } catch (error) {
       console.error(error);
       const message = error instanceof Error ? error.message : '';
-      toast.error(message === 'rotated-page-not-supported'
-        ? 'This PDF contains a rotated page. Image placement on rotated pages is not supported yet, so no changes were made.'
+      toast.error(message === 'unsupported-page-orientation-or-box'
+        ? 'This PDF contains a rotated page or a custom crop/page box. This layout is not supported yet, so no changes were made.'
         : message.includes('encrypted')
           ? 'This PDF is password-protected. Please unlock it before editing.'
           : message.includes('selected image placement') || message.includes('selected PDF page')
@@ -444,7 +462,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
   };
 
   const resetPlacement = () => {
-    setPlacement({ left: 36, top: 38, width: 28 });
+    setPlacement(clampPlacement(DEFAULT_PLACEMENT));
     setResultUrl(null);
   };
 
@@ -473,7 +491,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => { setSelectedPage((page) => Math.max(1, page - 1)); setResultUrl(null); }}
+                onClick={() => { setSelectedPage((page) => Math.max(1, page - 1)); setPageGeometry(null); setResultUrl(null); }}
                 disabled={selectedPage <= 1 || isProcessing}
                 className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 text-slate-600 dark:text-slate-300"
                 aria-label="Previous PDF page"
@@ -485,7 +503,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
               </span>
               <button
                 type="button"
-                onClick={() => { setSelectedPage((page) => Math.min(pageCount, page + 1)); setResultUrl(null); }}
+                onClick={() => { setSelectedPage((page) => Math.min(pageCount, page + 1)); setPageGeometry(null); setResultUrl(null); }}
                 disabled={selectedPage >= pageCount || isProcessing}
                 className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 disabled:opacity-40 text-slate-600 dark:text-slate-300"
                 aria-label="Next PDF page"
@@ -524,7 +542,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                     role="button"
                     tabIndex={0}
                     aria-label="Selected image overlay. Drag to move, use arrow keys to nudge, or use the resize handle."
-                    className={`absolute z-10 select-none touch-none border-2 border-dashed border-indigo-500 bg-indigo-500/10 outline-none focus:ring-2 focus:ring-indigo-500 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+                    className={`absolute z-10 select-none touch-none ring-2 ring-dashed ring-indigo-500 bg-indigo-500/10 outline-none focus:ring-2 focus:ring-indigo-500 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
                     style={{
                       left: `${placement.left}%`,
                       top: `${placement.top}%`,
@@ -586,7 +604,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                   id="pdf-image-size"
                   type="range"
                   min="1"
-                  max={Math.max(1, Math.floor(maxWidthPercent))}
+                  max={Math.max(1, Math.floor(maxWidthPercent * 2) / 2)}
                   step="0.5"
                   value={Math.min(placement.width, maxWidthPercent)}
                   disabled={isProcessing}
@@ -663,7 +681,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 <button
                   type="button"
                   onClick={() => applyImage(false)}
-                  disabled={isProcessing || !imageFile || !pageCount}
+                  disabled={isProcessing || !imageFile || !pageCount || !pageGeometry}
                   className="w-full flex items-center justify-center gap-2 rounded-xl py-3 px-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold"
                 >
                   {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
@@ -672,7 +690,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 <button
                   type="button"
                   onClick={() => applyImage(true)}
-                  disabled={isProcessing || !imageFile || !pageCount}
+                  disabled={isProcessing || !imageFile || !pageCount || !pageGeometry}
                   className="w-full flex items-center justify-center gap-2 rounded-xl py-3 px-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 disabled:opacity-60 text-white text-sm font-bold"
                 >
                   {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Layers className="w-4 h-4" />}
