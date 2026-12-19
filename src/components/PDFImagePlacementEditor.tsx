@@ -532,8 +532,6 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 />
                 {imageUrl && (
                   <div
-                    role="img"
-                    aria-label="Selected image overlay. Drag to position it on the PDF page."
                     onPointerDown={handleDragStart}
                     onPointerMove={handleDragMove}
                     onPointerUp={handleDragEnd}
