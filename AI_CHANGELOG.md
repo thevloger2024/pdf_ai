@@ -25,3 +25,10 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - Uses local browser image decoding/conversion and pdf-lib to preserve the original PDF page content; generated output is downloadable/shareable and uses existing IndexedDB history. Added image size/pixel limits and object-URL cleanup. No new dependency or cloud file transfer.
 - Existing text editing remains present; no login/Auth, Firebase configuration, Firestore rules/data, routes or deployment workflows were modified.
 - Verification status at documentation update: **CI pending; browser interaction test NOT RUN**. Do not claim deployment or test success until GitHub Actions confirms it.
+
+
+## 2026-12-19 — ChatGPT (GPT-6) — Merge image-placement feature into main
+
+- Merged the reviewed image-placement implementation from `feat/pdf-edit-image-placement` into the canonical `main` branch while preserving the existing main history.
+- GitHub Pages is the requested static release target; the existing Pages workflow remains the only automated build/deploy path touched by the main-branch push. Firebase manual-release workflow and Netlify were not intentionally triggered.
+- Pages workflow result for this merge commit: pending verification. Browser-based real-PDF validation remains NOT RUN.
