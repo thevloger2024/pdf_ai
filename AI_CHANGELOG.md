@@ -88,3 +88,21 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - **Owner approval:** Owner authorized the cross-project documentation rule. No hosting/deployment setting change was requested or performed.
 - **Rollback:** Revert this documentation-only batch; last-known-good production artifact is unaffected.
 - **Remaining risks:** Review and merge the single consolidated MARK 3 policy PR.
+
+
+## MARK3-20261219-01 — 2026-12-19 22:17:56 IST — Adopt universal change-control and PR batching
+
+- **Requester / approval:** Project owner requested one common audit and consolidated-PR process across MARK projects; policy approval only, not a production release approval.
+- **Actor:** ChatGPT (GPT-6), GitHub-connected documentation workflow.
+- **Status:** IMPLEMENTED on `docs/universal-change-control`; PR review/merge PENDING.
+- **Reason / plan / acceptance:** Standardize recording of plan, code, website/route, tests, settings, release and deployment changes; avoid a new PR for every file or tiny edit.
+- **Before → after / user-visible impact:** Existing MARK 3 plan, contributor instructions, safety rules and root AI_CHANGELOG existed. A dedicated universal policy now defines one canonical log, complete entry fields, plan-before-implementation and coherent-batch PR reuse. User-facing PDF AI behavior is unchanged.
+- **Affected site / route:** Documentation only; production site `https://pdfaif.netlify.app`, `/edit`, and every other route unchanged.
+- **Exact files:** Added `MARK-UNIVERSAL-CHANGE-CONTROL.md`; modified `AGENTS.md`, `PROJECT_SAFETY_RULES.md`, `MARK-3-MASTER-PLAN.md` and this `AI_CHANGELOG.md`. Deleted: NONE.
+- **Protected-workflow impact:** No PDF source, dependencies, Firebase/Auth, Firestore, user documents, Netlify/Pages/Firebase hosting configuration, CI triggers or production data changed.
+- **Git:** Branch `docs/universal-change-control`; one consolidated docs commit for this batch; PR PENDING.
+- **Checks:** Existing instructions, plan and changelog inspected — PASS. TypeScript/build/PDF browser interaction tests NOT RUN (documentation-only).
+- **Deployment:** Production site impact NONE; Netlify/Firebase/GitHub Pages deployment NOT RUN. A branch preview may occur from existing Netlify settings; no setting was changed.
+- **Owner approval:** Owner authorized universal governance docs; no production deployment or hosting change approved/performed.
+- **Rollback:** Revert this docs-only commit/PR. The last known-good production PDF AI deployment is unaffected.
+- **Remaining risks:** Merge the consolidated policy PR after review; continue to document real-PDF/browser checks separately from source/CI checks.

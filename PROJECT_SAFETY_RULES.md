@@ -50,3 +50,8 @@ PDF merge/split/compress/chunk/watermark/edit/convert, image and document compre
 ## 7. Universal change-control and PR batching
 
 Follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` is the sole active append-only audit register for every plan, source, website, route, configuration, test, CI, release and deployment change. Every work batch must record requester, actor, IST timestamp, rationale, before/after, exact files, affected site/routes, test PASS/FAIL/NOT RUN, branch/commit/PR, provider/site/URL/deploy ID/status and rollback. Group related implementation, plan, tests and changelog into one PR; reuse an open matching PR instead of opening one per small change. A PR cannot cross independent repositories. Existing MARK 3 restrictions on Firebase/Auth/Firestore, data, user documents, hosting and deployment remain unchanged.
+
+
+## 7. Universal change-control and PR batching
+
+Follow `MARK-UNIVERSAL-CHANGE-CONTROL.md`. Root `AI_CHANGELOG.md` is the sole active append-only audit record for every plan, source, UI, route, PDF workflow, test, configuration, CI, security, hosting, release and deployment change. Every batch records requester/actor/IST time, reason, before/after, affected site/routes, exact file paths, checks PASS/FAIL/NOT RUN, branch/commit/PR, provider/site/URL/deploy ID/status, approval, rollback and remaining risks. Combine related work in one branch/PR and include plan/tests/log together; reuse a matching open PR. A PR cannot span separate repositories. Do not relax MARK 3's protected Firebase/Auth/Firestore/user-document/hosting or release boundaries to reduce PR/check counts.
