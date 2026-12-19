@@ -63,3 +63,10 @@ Canonical append-only record for AI-assisted changes in `thevloger2024/pdf_ai`. 
 - Read-only Netlify inspection confirmed GitHub App connection to `thevloger2024/pdf_ai`, production branch `main`, automatic production builds enabled, build command `bun run build`, publish directory `dist`, and repository root as base directory.
 - No Netlify settings, site IDs, domains, build triggers or deploys were changed during verification. The existing `main` push is the release path; the GitHub Pages workflow remains preserved.
 - Updated section 17/18 of `MARK-3-MASTER-PLAN.md` to supersede the earlier sole-GitHub-Pages wording with the newly verified Netlify Git release path.
+
+
+## 2026-12-19 — ChatGPT (GPT-6) — Fix duplicate accessibility props in Edit PDF overlay
+
+- The pull-request TypeScript check identified duplicate JSX `role` and `aria-label` attributes on the image overlay.
+- Removed the earlier duplicate attributes and retained one accessible `role="group"` and one descriptive label for keyboard movement and resize controls.
+- Verification: fix committed to the feature branch; the updated pull-request TypeScript/build checks are pending. Real browser and touch interaction tests remain NOT RUN.
