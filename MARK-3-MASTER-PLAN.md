@@ -812,3 +812,14 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - No Firebase project/database/rules/Auth/OAuth, hosting provider, deploy workflow trigger or production deployment change without explicit owner approval for the exact operation.
 - Destructive data migrations require a verified backup, staging validation, rollback and explicit approval.
 - Every change, however small, must be recorded in root `AI_CHANGELOG.md`; entries are append-only. Failed/NOT RUN checks must be reported honestly.
+
+
+## 16. Add image to PDF pages — December 19, 2026
+
+**Owner requirement:** Extend the existing Edit PDF tool so a user can upload an image, place it visually on a chosen PDF page, drag it to the desired location, resize it, and export a new PDF. Provide a separate **Apply to all pages** action that repeats the same image placement, size and relative position across every page.
+
+**Implementation boundary:** Keep the existing text extraction/reconstruction workflow intact. Add a separate image-placement workflow inside the existing Edit PDF route. The image operation must load the original PDF and add an image overlay with pdf-lib, preserving existing page content rather than rebuilding the document from extracted text. Support PNG/JPEG directly and convert supported browser image formats to PNG locally; do not upload PDF or image content to a new backend.
+
+**Placement behavior:** The user selects the page used for positioning, drags the image over a live PDF page preview, and adjusts its width with a size control. The preview placement is expressed in page-relative coordinates. Apply-to-all repeats the same relative position and size on every page, including documents with different page dimensions. The current-page action affects only the selected page. Keep the existing text editor, PDF tools, history, login, Firestore rules, and routes unchanged.
+
+**Safety and verification:** Enforce a reasonable image file-size and pixel-dimension limit, validate image decoding, reject encrypted/corrupt PDFs with a clear error, clamp placement inside page bounds, revoke temporary object URLs, save the generated PDF to local history, and log only non-sensitive tool metadata. No new dependency or cloud upload is needed. Run TypeScript lint, production build, and a GitHub Pages build/deployment check; browser interaction and PDF output tests must be reported separately if unavailable in the automated environment.
