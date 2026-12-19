@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { PDFDocument } from 'pdf-lib';
 import { toast } from 'react-hot-toast';
@@ -41,9 +41,32 @@ interface DragStart {
   top: number;
 }
 
+interface ResizeStart {
+  pointerId: number;
+  clientX: number;
+  width: number;
+}
+
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
-const MAX_IMAGE_PIXELS = 30_000_000;
+const MAX_IMAGE_PIXELS = 20_000_000;
 const PREVIEW_WIDTH = 640;
+const DEFAULT_PLACEMENT: Placement = { left: 36, top: 38, width: 28 };
+
+async function detectImageFormat(file: File): Promise<'png' | 'jpg' | 'webp'> {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isPng = bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
+  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isWebp = bytes.length >= 12 &&
+    String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+    String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+
+  if (isPng) return 'png';
+  if (isJpeg) return 'jpg';
+  if (isWebp) return 'webp';
+  throw new Error('Unsupported or invalid image. Please use a valid PNG, JPG or WebP file.');
+}
 
 function loadImageDimensions(file: File): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
@@ -63,18 +86,15 @@ function loadImageDimensions(file: File): Promise<{ width: number; height: numbe
 }
 
 async function prepareImage(file: File): Promise<{ bytes: Uint8Array; type: 'png' | 'jpg' }> {
-  const lowerName = file.name.toLowerCase();
-  const isJpeg = file.type === 'image/jpeg' || /\.(jpe?g)$/.test(lowerName);
-  const isPng = file.type === 'image/png' || lowerName.endsWith('.png');
-
-  if (isJpeg) {
+  const format = await detectImageFormat(file);
+  if (format === 'jpg') {
     return { bytes: new Uint8Array(await file.arrayBuffer()), type: 'jpg' };
   }
-  if (isPng) {
+  if (format === 'png') {
     return { bytes: new Uint8Array(await file.arrayBuffer()), type: 'png' };
   }
 
-  // WebP and other browser-decodable image formats are converted locally to PNG.
+  // WebP is converted locally to PNG before embedding in the PDF.
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement('canvas');
@@ -105,15 +125,56 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imageAspect, setImageAspect] = useState(1);
-  const [placement, setPlacement] = useState<Placement>({ left: 36, top: 38, width: 28 });
+  const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [isProcessing, setIsProcessing] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const [pageGeometry, setPageGeometry] = useState<{ width: number; height: number } | null>(null);
   const [previewWidth, setPreviewWidth] = useState(
     typeof window === 'undefined' ? 520 : Math.max(260, Math.min(PREVIEW_WIDTH, window.innerWidth - 72)),
   );
   const pageContainerRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<DragStart | null>(null);
+  const resizeStartRef = useRef<ResizeStart | null>(null);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
+
+  const maxWidthPercent = pageGeometry
+    ? clamp(100 * (pageGeometry.height / pageGeometry.width) * imageAspect, 1, 85)
+    : 85;
+  const overlayHeightPercent = pageGeometry
+    ? (placement.width * pageGeometry.width / pageGeometry.height / imageAspect)
+    : 0;
+
+  const clampPlacement = (next: Placement): Placement => {
+    const width = clamp(next.width, 1, maxWidthPercent);
+    const heightPercent = pageGeometry
+      ? width * pageGeometry.width / pageGeometry.height / imageAspect
+      : 0;
+    return {
+      width,
+      left: clamp(next.left, 0, Math.max(0, 100 - width)),
+      top: clamp(next.top, 0, Math.max(0, 100 - heightPercent)),
+    };
+  };
+
+  const handlePageRenderSuccess = () => {
+    const node = pageContainerRef.current;
+    if (!node) return;
+    const measure = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setPageGeometry({ width: rect.width, height: rect.height });
+      }
+    };
+    measure();
+    resizeObserverRef.current?.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(node);
+      resizeObserverRef.current = observer;
+    }
+  };
 
   useEffect(() => {
     const onResize = () => setPreviewWidth(Math.max(260, Math.min(PREVIEW_WIDTH, window.innerWidth - 72)));
@@ -133,9 +194,31 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
 
   useEffect(() => {
     return () => {
+      resizeObserverRef.current?.disconnect();
       if (resultUrl) URL.revokeObjectURL(resultUrl);
     };
   }, [resultUrl]);
+
+  // A new source PDF must never inherit the previous PDF's page or image state.
+  useEffect(() => {
+    setPageCount(0);
+    setSelectedPage(1);
+    setImageFile(null);
+    setImageAspect(1);
+    setPlacement(DEFAULT_PLACEMENT);
+    setPageGeometry(null);
+    setResultUrl(null);
+    dragStartRef.current = null;
+    resizeStartRef.current = null;
+    setIsDragging(false);
+    setIsResizing(false);
+    resizeObserverRef.current?.disconnect();
+  }, [pdfFile]);
+
+  useEffect(() => {
+    if (!imageFile) return;
+    setPlacement((current) => clampPlacement(current));
+  }, [imageFile, imageAspect, pageGeometry?.width, pageGeometry?.height, maxWidthPercent]);
 
   const handleDocumentLoad = ({ numPages }: { numPages: number }) => {
     setPageCount(numPages);
@@ -153,26 +236,21 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
     }
 
     try {
+      await detectImageFormat(selected);
       const dimensions = await loadImageDimensions(selected);
-      if (dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
-        toast.error('This image is too large to process safely. Please choose an image with fewer pixels.');
+      if (!dimensions.width || !dimensions.height || dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
+        toast.error('This image is too large or has invalid dimensions. Please choose an image with fewer pixels.');
         return;
       }
       setImageAspect(dimensions.width / dimensions.height);
       setImageFile(selected);
-      setPlacement({ left: 36, top: 38, width: 28 });
+      setPlacement(DEFAULT_PLACEMENT);
       setResultUrl(null);
       toast.success('Image added. Drag it on the page to position it.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not read the selected image.');
     }
   };
-
-  const overlayHeightPercent = useMemo(() => {
-    const rect = pageContainerRef.current?.getBoundingClientRect();
-    if (!rect || !imageAspect) return placement.width;
-    return (placement.width / 100) * (rect.width / rect.height) * (1 / imageAspect) * 100;
-  }, [placement.width, imageAspect, previewWidth, selectedPage]);
 
   const handleDragStart = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!imageFile || isProcessing) return;
@@ -196,10 +274,10 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
 
     const deltaX = ((event.clientX - start.clientX) / rect.width) * 100;
     const deltaY = ((event.clientY - start.clientY) / rect.height) * 100;
-    setPlacement((current) => ({
+    setPlacement((current) => clampPlacement({
       ...current,
-      left: clamp(start.left + deltaX, 0, Math.max(0, 100 - current.width)),
-      top: clamp(start.top + deltaY, 0, Math.max(0, 100 - overlayHeightPercent)),
+      left: start.left + deltaX,
+      top: start.top + deltaY,
     }));
   };
 
@@ -211,6 +289,55 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
   };
+
+  const handleResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (!imageFile || isProcessing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStartRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      width: placement.width,
+    };
+    setIsResizing(true);
+    setResultUrl(null);
+  };
+
+  const handleResizeMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const start = resizeStartRef.current;
+    const rect = pageContainerRef.current?.getBoundingClientRect();
+    if (!start || !rect || start.pointerId !== event.pointerId) return;
+    const deltaWidth = ((event.clientX - start.clientX) / rect.width) * 100;
+    setPlacement((current) => clampPlacement({
+      ...current,
+      width: start.width + deltaWidth,
+    }));
+  };
+
+  const handleResizeEnd = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (resizeStartRef.current?.pointerId !== event.pointerId) return;
+    resizeStartRef.current = null;
+    setIsResizing(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleOverlayKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 5 : 1;
+    let next: Placement | null = null;
+    if (event.key === 'ArrowLeft') next = { ...placement, left: placement.left - step };
+    if (event.key === 'ArrowRight') next = { ...placement, left: placement.left + step };
+    if (event.key === 'ArrowUp') next = { ...placement, top: placement.top - step };
+    if (event.key === 'ArrowDown') next = { ...placement, top: placement.top + step };
+    if (!next) return;
+    event.preventDefault();
+    setPlacement(clampPlacement(next));
+    setResultUrl(null);
+  };
+
+
 
   const applyImage = async (applyToAllPages: boolean) => {
     if (!imageFile) {
@@ -234,6 +361,11 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
         : await pdfDoc.embedPng(imageData.bytes);
 
       const referencePage = pages[selectedPage - 1];
+      if (!referencePage) throw new Error('The selected PDF page is unavailable. Please reload the PDF and try again.');
+      const referenceRotation = ((referencePage.getRotation().angle % 360) + 360) % 360;
+      if (referenceRotation !== 0) {
+        throw new Error('rotated-page-not-supported');
+      }
       const { width: referenceWidth, height: referenceHeight } = referencePage.getSize();
       const imageWidth = referenceWidth * (placement.width / 100);
       const imageHeight = imageWidth / imageAspect;
@@ -246,8 +378,13 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
         : [selectedPage - 1];
 
       for (const pageIndex of pagesToEdit) {
-        const pageSize = pages[pageIndex].getSize();
-        if (x + imageWidth > pageSize.width || topOffset + imageHeight > pageSize.height) {
+        const targetPage = pages[pageIndex];
+        const rotation = ((targetPage.getRotation().angle % 360) + 360) % 360;
+        if (rotation !== 0) {
+          throw new Error('rotated-page-not-supported');
+        }
+        const pageSize = targetPage.getSize();
+        if (x + imageWidth > pageSize.width + 0.01 || topOffset + imageHeight > pageSize.height + 0.01) {
           throw new Error('The selected image placement does not fit every selected page. Reduce the image size or move it closer to the top-left corner.');
         }
       }
@@ -267,7 +404,8 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
       const blob = new Blob([outputBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
-      const outputName = `image_added_${pdfFile.name.replace(/\.pdf$/i, '')}.pdf`;
+      const baseName = pdfFile.name.replace(/\.pdf$/i, '') || 'document';
+      const outputName = `image_added_${baseName}.pdf`;
       try {
         await saveToHistory(outputName, blob, 'edit');
       } catch (historyError) {
@@ -291,11 +429,15 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
     } catch (error) {
       console.error(error);
       const message = error instanceof Error ? error.message : '';
-      toast.error(message.includes('encrypted')
-        ? 'This PDF is password-protected. Please unlock it before editing.'
-        : message.includes('selected image placement')
-          ? message
-          : 'Could not add the image. Check that the PDF and image are valid and try again.');
+      toast.error(message === 'rotated-page-not-supported'
+        ? 'This PDF contains a rotated page. Image placement on rotated pages is not supported yet, so no changes were made.'
+        : message.includes('encrypted')
+          ? 'This PDF is password-protected. Please unlock it before editing.'
+          : message.includes('selected image placement') || message.includes('selected PDF page')
+            ? message
+            : message.includes('Unsupported or invalid image')
+              ? message
+              : 'Could not add the image. Check that the PDF and image are valid and try again.');
     } finally {
       setIsProcessing(false);
     }
@@ -365,6 +507,7 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 <Page
                   pageNumber={selectedPage}
                   width={previewWidth}
+                  onRenderSuccess={handlePageRenderSuccess}
                   renderTextLayer={false}
                   renderAnnotationLayer={false}
                   className="block"
@@ -377,7 +520,11 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                     onPointerMove={handleDragMove}
                     onPointerUp={handleDragEnd}
                     onPointerCancel={handleDragEnd}
-                    className={`absolute z-10 select-none touch-none border-2 border-dashed border-indigo-500 bg-indigo-500/10 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+                    onKeyDown={handleOverlayKeyDown}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Selected image overlay. Drag to move, use arrow keys to nudge, or use the resize handle."
+                    className={`absolute z-10 select-none touch-none border-2 border-dashed border-indigo-500 bg-indigo-500/10 outline-none focus:ring-2 focus:ring-indigo-500 ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
                     style={{
                       left: `${placement.left}%`,
                       top: `${placement.top}%`,
@@ -389,6 +536,18 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                     <span className="absolute -top-6 left-0 whitespace-nowrap rounded bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white shadow">
                       DRAG TO MOVE
                     </span>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label="Resize image"
+                      title="Drag to resize"
+                      onPointerDown={handleResizeStart}
+                      onPointerMove={handleResizeMove}
+                      onPointerUp={handleResizeEnd}
+                      onPointerCancel={handleResizeEnd}
+                      onClick={(event) => event.stopPropagation()}
+                      className="absolute -bottom-2 -right-2 w-5 h-5 rounded-full border-2 border-white bg-indigo-600 shadow-md cursor-nwse-resize touch-none"
+                    />
                   </div>
                 )}
               </div>
@@ -426,17 +585,15 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 <input
                   id="pdf-image-size"
                   type="range"
-                  min="5"
-                  max="85"
-                  step="1"
-                  value={placement.width}
+                  min="1"
+                  max={Math.max(1, Math.floor(maxWidthPercent))}
+                  step="0.5"
+                  value={Math.min(placement.width, maxWidthPercent)}
                   disabled={isProcessing}
                   onChange={(event) => {
-                    const width = Number(event.target.value);
-                    setPlacement((current) => ({
+                    setPlacement((current) => clampPlacement({
                       ...current,
-                      width,
-                      left: Math.min(current.left, 100 - width),
+                      width: Number(event.target.value),
                     }));
                     setResultUrl(null);
                   }}
@@ -452,6 +609,49 @@ export function PDFImagePlacementEditor({ pdfFile, user }: PDFImagePlacementEdit
                 </button>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label htmlFor="pdf-image-x" className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Left position (%)</label>
+                  <input
+                    id="pdf-image-x"
+                    type="number"
+                    min="0"
+                    max={Math.max(0, 100 - placement.width)}
+                    step="0.5"
+                    value={Number(placement.left.toFixed(1))}
+                    disabled={isProcessing}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (!Number.isFinite(value)) return;
+                      setPlacement((current) => clampPlacement({ ...current, left: value }));
+                      setResultUrl(null);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="pdf-image-y" className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Top position (%)</label>
+                  <input
+                    id="pdf-image-y"
+                    type="number"
+                    min="0"
+                    max={Math.max(0, 100 - overlayHeightPercent)}
+                    step="0.5"
+                    value={Number(placement.top.toFixed(1))}
+                    disabled={isProcessing}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (!Number.isFinite(value)) return;
+                      setPlacement((current) => clampPlacement({ ...current, top: value }));
+                      setResultUrl(null);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-700 dark:text-slate-200"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Tip: focus the image on the page and use arrow keys to move it; hold Shift for larger steps.
+              </p>
               <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/40 p-3 space-y-2">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
                   <Layers className="w-4 h-4 text-indigo-500" />
