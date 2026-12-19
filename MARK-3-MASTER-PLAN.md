@@ -853,3 +853,48 @@ All AI and human contributors must follow the root `PROJECT_SAFETY_RULES.md`. Th
 - First stabilize and manually test the image placement and existing text-edit workflows.
 - Then prioritize further improvements inside Edit PDF only, based on user requests and verified gaps. Keep a clear backlog and record acceptance criteria before each feature batch.
 - This is a focus policy, not a claim that the editor is already a full layout-preserving PDF editor; preserve the current limitations and test findings until they are resolved.
+
+
+## 18. Stabilize and improve the Edit PDF image overlay — December 19, 2026
+
+**Owner request:** Make the existing image-on-PDF workflow reliable and easier to control. A user should be able to add an image as a visible overlay above the PDF page, move it to an exact location, resize it directly on the page as well as through controls, and apply it to one page or all pages.
+
+### 18.1 Findings in the existing implementation
+
+- Resizing was available only through a range slider; there was no direct on-page resize handle or precise X/Y positioning.
+- Preview geometry was read from a DOM ref inside `useMemo`. Ref changes do not trigger rendering, so the overlay height calculation could use a stale/fallback value.
+- Changing image size adjusted the horizontal position but did not consistently clamp the vertical position to keep the full image inside the page.
+- Selecting a different PDF did not reset page count, selected page, selected image, image dimensions, preview geometry, or output state.
+- The UI did not provide keyboard positioning for a user who could not drag with a pointer.
+- PDF pages with non-zero rotation can be rendered in a visual orientation that does not match the unrotated coordinate axes used by pdf-lib. Until rotation-aware drawing is implemented and verified, rotated target pages must be rejected with an explicit explanation instead of risking incorrect placement.
+- Existing PDF and image data must remain local; only non-sensitive activity metadata may use the existing logger.
+
+### 18.2 Planned implementation
+
+- Track the actual rendered PDF page dimensions with a render callback and resize observer; use those measured dimensions to calculate image preview bounds.
+- Keep placement in normalized page-relative coordinates and convert to PDF points using the selected page dimensions.
+- Support moving the image by pointer drag, direct proportional X/Y controls, keyboard arrow-key nudging (Shift for larger steps), and a corner resize handle that preserves image aspect ratio. Keep the existing size slider as an accessible alternative.
+- Clamp image width, height, left and top so the complete image remains within the preview page. Re-clamp when page size, image aspect ratio or size changes.
+- Reset all image-placement state when the source PDF changes. Release observers, pointer capture and temporary object URLs when no longer needed.
+- Validate supported PNG/JPEG/WebP input, decoding, file bytes and pixel count; reject unsupported or malformed images with a useful message.
+- Preserve both explicit actions: **Apply to this page** edits only the selected page; **Apply to all pages** repeats the same physical image dimensions and same top-left physical offset across all pages and rejects the operation if it cannot fit every page.
+- Reject rotated target pages with a clear message until rotation-aware coordinate transforms have dedicated tests. Preserve normal unrotated pages and existing page content.
+- Keep output download/share and IndexedDB history. Keep the existing text extraction/reconstruction workflow and all other PDF AI tools unchanged.
+
+### 18.3 Acceptance criteria
+
+1. Upload PNG, JPEG and WebP; reject malformed, unsupported, over-limit and undecodable files safely.
+2. Drag the overlay to all page edges without clipping; direct X/Y controls and keyboard nudging match the preview.
+3. Resize using both the corner handle and slider; aspect ratio is preserved and no portion can leave the page.
+4. Switching among pages retains the chosen placement settings; switching to a different PDF resets stale state.
+5. Apply-to-page changes only the selected page.
+6. Apply-to-all repeats identical physical width/height and top-left offsets; pages too small for the placement produce a clear error and no partial output.
+7. Rotated target pages produce an explicit unsupported-orientation message rather than a misplaced image.
+8. Existing PDF content, text editor, download/share and local history continue to work.
+9. Run TypeScript lint and production build; report real-PDF/browser interaction checks separately if the environment cannot run them.
+
+### 18.4 Scope and release
+
+- Changes are limited to the existing Edit PDF image-placement component and this editor's documentation.
+- No dependency, authentication, Firebase, Firestore, unrelated route, hosting configuration or other PDF tool changes.
+- Work on a dedicated branch and merge through review. The repository's already verified Netlify Git integration automatically builds and publishes pushes to `main`; do not create a separate manual deployment or alter Netlify settings.
